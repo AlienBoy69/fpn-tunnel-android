@@ -112,6 +112,8 @@
     <string name="reason_e6">VPN permission was not granted. Tap Connect and allow the VPN connection.</string>
     <string name="reason_e7">Something unexpected went wrong. Please send diagnostics so we can look into it.</string>
     <string name="reason_e8">Mozilla\'s sign-in host is blocked on this network — the exit servers themselves are reachable. Try mobile data or a different Wi-Fi.</string>
+    <string name="reason_e9">The network\'s DNS resolver is misbehaving — it fails or returns block addresses for Mozilla\'s hosts, so the app cannot resolve them. Try mobile data or a different Wi-Fi.</string>
+    <string name="reason_e10">Mozilla is refusing requests from this region (HTTP 451). The app already retried Mozilla\'s alternate host automatically. If this persists, the service may be unavailable in your country.</string>
     <string name="chk_signin_present">Sign-in: present</string>
     <string name="chk_signin_missing">Sign-in: MISSING</string>
     <string name="chk_network_up">Device network: up</string>
@@ -122,6 +124,7 @@
     <string name="chk_pass_ok">Mozilla pass: OK (%1$s)</string>
     <string name="chk_pass_failed">Mozilla pass: FAILED — %1$s</string>
     <string name="chk_pass_blocked">Mozilla pass: sign-in host unreachable, but the exit server answers — this network is filtering Mozilla\'s hosts</string>
+    <string name="chk_resolver_bad">Mozilla pass: the network\'s DNS resolver is misbehaving — Mozilla\'s hosts cannot be resolved</string>
     <string name="chk_dns">DNS: %1$s</string>
     <string name="chk_exit_ok">Exit health: OK — %1$s</string>
     <string name="chk_exit_failed">Exit health: FAILED (%1$s) — %2$s</string>
@@ -194,6 +197,7 @@
     <!-- How it works -->
     <string name="how_title">How it works</string>
     <string name="how_caption">Your traffic travels in an encrypted MASQUE tunnel through a Mozilla server in the country you choose — your real IP and location stay hidden, and banking or sensitive apps connect directly.</string>
+    <string name="how_killswitch">Want a kill switch? Android itself provides one: open Android Settings → Network &amp; internet → VPN → FPN Tunnel and turn on “Always-on VPN” and “Block connections without VPN”. If the tunnel ever drops, no traffic leaves the phone until it is back.</string>
 
     <!-- Notification + tile -->
     <string name="notif_connected">Connected — routed via Mozilla MASQUE</string>

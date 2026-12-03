@@ -130,6 +130,34 @@ public class FpnEngine {
     // in clusters), short enough to rejoin once it is healthy again.
     private static final long SICK_MS = 600_000;
 
+    // ── Wedged-edge recycling (research N15) ─────────────────────
+    // A gateway can accept the TLS session and then hang every
+    // CONNECT leg: the CONNECT response never arrives and each user
+    // stream dies on the upstream read timeout. Fix A only
+    // quarantines 5xx answers, so such a gateway looks healthy
+    // forever. Rule (Kumiho v1.3.0): 10 consecutive destination
+    // timeouts with no success in between close the upstream session
+    // so the dial path redials fresh. DNS timeouts never reach this
+    // counter (resolution failures are absorbed inside
+    // resolvePublic, and gateway TCP/TLS setup timeouts are a
+    // reachability signal, not a destination one); a successful
+    // CONNECT — or a new upstream/session — resets the run.
+    private static final int DEST_TIMEOUT_LIMIT = 10;
+    private final java.util.concurrent.atomic.AtomicInteger destTimeoutRun =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    private void noteDestTimeout() {
+        int n = destTimeoutRun.incrementAndGet();
+        log("destination timeout " + n + "/" + DEST_TIMEOUT_LIMIT + " on "
+                + (upstream != null ? upstream.hostname : "?"));
+        if (n >= DEST_TIMEOUT_LIMIT) {
+            destTimeoutRun.set(0);
+            log("wedged edge: " + DEST_TIMEOUT_LIMIT
+                    + " consecutive destination timeouts — recycling the upstream session");
+            new Thread(() -> { drainPool(); repickNow(); }, "fpn-recycle").start();
+        }
+    }
+
     /** Mozilla destination-policy refusals are not gateway sickness. */
     private static boolean isDestRefusal(String statusLine) {
         return statusLine != null && (statusLine.contains("Prohibited")
@@ -202,6 +230,7 @@ public class FpnEngine {
         if (running) return;
         Upstream up = pickUpstreamFor(country);
         upstream = up;
+        destTimeoutRun.set(0); // N15: a new session resets the run
         currentPass(); // warm the pass so auth errors surface at startup
         proxyServer = new ServerSocket(PORT, 50, InetAddress.getByName("127.0.0.1"));
         try {
@@ -322,6 +351,11 @@ public class FpnEngine {
         try {
             return FpnNet.request(upstreamFactory, logFile, method, url.toString(), headers, body);
         } catch (Exception netErr) {
+            // N14: when the system resolver itself is the failure, the
+            // URLConnection fallback below — which resolves through
+            // that same system resolver — cannot do better and would
+            // only bury the distinct signal. Let it surface.
+            if (netErr instanceof FpnNet.ResolverMisbehavingException) throw netErr;
             HttpURLConnection c = (HttpURLConnection) url.openConnection();
             c.setRequestMethod(method);
             c.setConnectTimeout(15_000); c.setReadTimeout(15_000);
@@ -393,6 +427,14 @@ public class FpnEngine {
                 .put("scope", VPN_SCOPES)
                 .put("ttl", 86400);
         JSONObject data = fxaPost("/oauth/token", payload, sessionToken);
+        if (data.optInt("_status", 0) == 451) {
+            // N12: blocked region at the api host's edge — the same
+            // auth server answers on the oauth hostname; retry there.
+            log("legacy token exchange: HTTP 451 on the api host; retrying the oauth host");
+            data = fxaPostBase(FXA_OAUTH_API, "/oauth/token", payload, sessionToken, null);
+            if (data.optInt("_status", 0) == 451)
+                throw new Exception("FxA blocked region (HTTP 451) on both hosts");
+        }
         if (data.has("access_token")) {
             tokenCache = data.getString("access_token");
             tokenExpiresMs = System.currentTimeMillis() + data.optLong("expires_in", 86400) * 1000;
@@ -474,10 +516,14 @@ public class FpnEngine {
                 code = data.getString("code");
                 break;
             }
-            if (data.optInt("_status", 0) == 406) {
-                // Edge hard block (empty body -> no errno/message):
-                // not an FxA verdict — try the sibling host.
-                lastErr = new Exception("oauth authorization hard-blocked (HTTP 406) on " + base);
+            int authStatus = data.optInt("_status", 0);
+            if (authStatus == 406 || authStatus == 451) {
+                // Edge hard block (406, empty body -> no errno/message)
+                // or a blocked region (451, research N12): neither is
+                // an FxA verdict — try the sibling host.
+                lastErr = new Exception(authStatus == 451
+                        ? "oauth authorization blocked region (HTTP 451) on " + base
+                        : "oauth authorization hard-blocked (HTTP 406) on " + base);
                 continue;
             }
             // A real FxA answer is final (e.g. errno 110: session over).
@@ -517,8 +563,10 @@ public class FpnEngine {
                         + data.optLong("expires_in", 86400) * 1000;
                 return tokenCache;
             }
-            if (r.status == 406) {
-                lastErr = new Exception("token redeem hard-blocked (HTTP 406) on " + base);
+            if (r.status == 406 || r.status == 451) {
+                lastErr = new Exception(r.status == 451
+                        ? "token redeem blocked region (HTTP 451) on " + base
+                        : "token redeem hard-blocked (HTTP 406) on " + base);
                 continue;
             }
             // A real OAuth error (dead/invalid code, …) is final.
@@ -575,6 +623,19 @@ public class FpnEngine {
         FpnNet.Resp r = httpTransport("GET",
                 new URL("https://" + GUARDIAN_HOST + "/api/v1/fpn/token"),
                 "Bearer " + accessToken, null);
+        if (r.status == 451) {
+            // N12: blocked region at Guardian's edge. Retry the
+            // doubled /api/v1/fpn/ path (Kumiho v1.1.1's fallback;
+            // probed live 2026-12-03 — the doubled route reaches
+            // Guardian, answering 401 unauthenticated rather than
+            // 404, so it is a real route, not a guess).
+            log("pass: HTTP 451 on the standard Guardian path; retrying the doubled path");
+            r = httpTransport("GET",
+                    new URL("https://" + GUARDIAN_HOST + "/api/v1/fpn/api/v1/fpn/token"),
+                    "Bearer " + accessToken, null);
+            if (r.status == 451)
+                throw new Exception("proxy pass: blocked region (HTTP 451)");
+        }
         if (r.status != 200) throw new Exception("proxy pass: HTTP " + r.status);
         JSONObject data = new JSONObject(r.body);
         String token = data.optString("token", null);
@@ -634,16 +695,29 @@ public class FpnEngine {
     }
 
     /** No HTTP answer at all (timeout / reset / unreachable): the
-     *  pass hosts never got to speak. The Doctor's E8 half-test. */
+     *  pass hosts never got to speak. The Doctor's E8 half-test. A
+     *  resolver-misbehaving failure (N14) is NOT counted here — it
+     *  has its own signature and Doctor code (E9). */
     private static boolean passFailureIsTransport(Exception e) {
         String m = String.valueOf(e.getMessage());
         return !m.contains("proxy pass: HTTP") && !passFailureIsFinal(e)
-                && !m.contains("hard-blocked");
+                && !m.contains("hard-blocked") && !passFailureIsResolver(e);
+    }
+
+    /** The failure is the system resolver misbehaving (N14). */
+    private static boolean passFailureIsResolver(Exception e) {
+        return String.valueOf(e.getMessage()).contains("resolver misbehaving");
     }
 
     /** Doctor support: the most recent pass fetch died in transport. */
     public boolean passFetchWasTransportFailure() {
         return lastPassError != null && passFailureIsTransport(lastPassError);
+    }
+
+    /** Doctor support (N14): the most recent pass fetch failed
+     *  because the system resolver is misbehaving. */
+    public boolean passFetchWasResolverFailure() {
+        return lastPassError != null && passFailureIsResolver(lastPassError);
     }
 
     /** Doctor support (DIAG-2026-11-16): is the current MASQUE
@@ -1073,6 +1147,7 @@ public class FpnEngine {
             if (best != null && upstream != null && !best.hostname.equals(upstream.hostname)) {
                 Upstream old = upstream;
                 upstream = best;
+                destTimeoutRun.set(0); // N15: a new upstream resets the run
                 drainPool();
                 startPoolWarmer();
                 if (isSick(old)) log("failover: " + old.hostname + " -> " + best.hostname);
@@ -1095,6 +1170,7 @@ public class FpnEngine {
         Upstream up = pickUpstreamFor(code); // throws on an unknown country
         country = code;
         upstream = up;
+        destTimeoutRun.set(0); // N15: a new upstream resets the run
         drainPool();
         startPoolWarmer();
         try {
@@ -1330,7 +1406,20 @@ public class FpnEngine {
                 }
             } catch (Exception e) { Log.d(TAG, "udp dns failed " + srv + ": " + e); }
         }
-        InetAddress sys = InetAddress.getByName(host);
+        // System resolver last (N14) — and validated like the control
+        // plane's: a non-public answer is a sinkhole, not an upstream.
+        InetAddress sys;
+        try {
+            sys = InetAddress.getByName(host);
+        } catch (Exception e) {
+            throw new FpnNet.ResolverMisbehavingException("system resolver misbehaving for "
+                    + host + ": no answer (" + e.getMessage() + ") after DoH/UDP failed");
+        }
+        if (!isPublic(sys)) {
+            throw new FpnNet.ResolverMisbehavingException("system resolver misbehaving for "
+                    + host + ": answered non-public " + sys.getHostAddress()
+                    + " (sinkhole signature)");
+        }
         log("resolved " + host + " -> " + sys.getHostAddress() + " via SYSTEM (last resort)");
         return sys;
     }
@@ -1550,14 +1639,22 @@ public class FpnEngine {
             PushbackInputStream in = new PushbackInputStream(new BufferedInputStream(s.getInputStream()), 65536);
             ByteArrayOutputStream headBuf = new ByteArrayOutputStream();
             int matched = 0;
-            while (matched < 4) {
-                int b = in.read();
-                if (b == -1) throw new IOException("upstream closed during CONNECT");
-                headBuf.write(b);
-                if (headBuf.size() > 65536) throw new IOException("oversized CONNECT response");
-                if ((matched == 0 || matched == 2) && b == '\r') matched++;
-                else if ((matched == 1 || matched == 3) && b == '\n') matched++;
-                else matched = (b == '\r') ? 1 : 0;
+            try {
+                while (matched < 4) {
+                    int b = in.read();
+                    if (b == -1) throw new IOException("upstream closed during CONNECT");
+                    headBuf.write(b);
+                    if (headBuf.size() > 65536) throw new IOException("oversized CONNECT response");
+                    if ((matched == 0 || matched == 2) && b == '\r') matched++;
+                    else if ((matched == 1 || matched == 3) && b == '\n') matched++;
+                    else matched = (b == '\r') ? 1 : 0;
+                }
+            } catch (java.net.SocketTimeoutException te) {
+                // N15: the gateway took our TLS session but the
+                // CONNECT leg to the destination never answered —
+                // one destination timeout for the recycling rule.
+                noteDestTimeout();
+                throw te;
             }
             String head = new String(headBuf.toByteArray(), StandardCharsets.ISO_8859_1);
             String statusLine = head.substring(0, head.indexOf("\r\n")).trim();
@@ -1582,6 +1679,7 @@ public class FpnEngine {
                 throw new IOException("upstream: " + statusLine);
             }
             clearSick(up);
+            destTimeoutRun.set(0); // N15: a successful stream resets the run
             s.setSoTimeout(0);
             UpConn c = new UpConn();
             c.socket = s; c.in = in; c.out = out;
@@ -1637,6 +1735,8 @@ public class FpnEngine {
         String m = String.valueOf(e.getMessage());
         h.detail = m;
         if (isDestRefusal(m)) h.code = "E7"; // policy refusal, not a health signal
+        else if (m.contains("resolver misbehaving")) h.code = "E9";
+        else if (m.contains("HTTP 451")) h.code = "E10";
         else if (m.contains("upstream: HTTP/1.1 5") || m.contains("proxy pass: HTTP 5")) h.code = "E4";
         else if (m.contains("upstream: HTTP/1.1 407")) h.code = "E5";
         else if (m.contains("no session token") || m.contains("errno 110")
@@ -1857,6 +1957,7 @@ public class FpnEngine {
                             .put("passExpiresInSec", passCache != null
                                     ? Math.max(0, passExpiresSec - System.currentTimeMillis() / 1000) : JSONObject.NULL)
                             .put("passState", passSource)
+                            .put("destTimeoutRun", destTimeoutRun.get())
                             .put("bytesUp", sessionUp.get())
                             .put("bytesDown", sessionDown.get());
                 } else if (u.getPath().equals("/country")) {

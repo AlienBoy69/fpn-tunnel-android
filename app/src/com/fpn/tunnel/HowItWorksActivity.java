@@ -71,6 +71,18 @@ public class HowItWorksActivity extends Activity {
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         cp.topMargin = Ui.dp(this, 14);
         page.addView(caption, cp);
+        // N13: kill-switch guidance — Android has no in-app kill
+        // switch API; the OS setting is the real one, so point at it.
+        TextView killSwitch = new TextView(this);
+        killSwitch.setText(R.string.how_killswitch);
+        killSwitch.setTextColor(Ui.MID);
+        killSwitch.setTextSize(13.5f);
+        killSwitch.setLineSpacing(0, 1.4f);
+        LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        kp.topMargin = Ui.dp(this, 10);
+        page.addView(killSwitch, kp);
         scroll.addView(page);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);

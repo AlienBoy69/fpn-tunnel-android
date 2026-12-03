@@ -111,6 +111,8 @@
     <string name="reason_e6">اجازهٔ VPN داده نشده است. «اتصال» را بزنید و اجازهٔ VPN را تأیید کنید.</string>
     <string name="reason_e7">خطای پیش‌بینی‌نشده‌ای رخ داد. لطفاً گزارش تشخیصی بفرستید تا بررسی کنیم.</string>
     <string name="reason_e8">میزبان ورود موزیلا روی این شبکه مسدود است — خود سرورهای خروجی در دسترس‌اند. دادهٔ همراه یا وای‌فای دیگری را امتحان کنید.</string>
+    <string name="reason_e9">پاسخ‌گوی DNS این شبکه درست کار نمی‌کند — نشانی میزبان‌های موزیلا را پیدا نمی‌کند یا نشانی مسدود برمی‌گرداند. دادهٔ همراه یا وای‌فای دیگری را امتحان کنید.</string>
+    <string name="reason_e10">موزیلا درخواست‌ها را از این منطقه رد می‌کند (HTTP 451). برنامه به‌صورت خودکار میزبان جایگزین موزیلا را هم امتحان کرد. اگر ادامه داشت، شاید این سرویس در کشور شما در دسترس نباشد.</string>
     <string name="chk_signin_present">ورود: موجود است</string>
     <string name="chk_signin_missing">ورود: وجود ندارد</string>
     <string name="chk_network_up">اینترنت گوشی: برقرار</string>
@@ -121,6 +123,7 @@
     <string name="chk_pass_ok">گذرنامهٔ موزیلا: سالم (%1$s)</string>
     <string name="chk_pass_failed">گذرنامهٔ موزیلا: ناموفق — %1$s</string>
     <string name="chk_pass_blocked">گذرنامهٔ موزیلا: میزبان ورود در دسترس نیست، اما سرور خروجی پاسخ می‌دهد — این شبکه میزبان‌های موزیلا را فیلتر می‌کند</string>
+    <string name="chk_resolver_bad">گذرنامهٔ موزیلا: پاسخ‌گوی DNS شبکه درست کار نمی‌کند — میزبان‌های موزیلا پیدا نمی‌شوند</string>
     <string name="chk_dns">DNS: %1$s</string>
     <string name="chk_exit_ok">سلامت خروجی: خوب — %1$s</string>
     <string name="chk_exit_failed">سلامت خروجی: ناموفق (%1$s) — %2$s</string>
@@ -193,6 +196,7 @@
     <!-- How it works -->
     <string name="how_title">نحوهٔ کارکرد</string>
     <string name="how_caption">ترافیک شما در یک تونل رمزنگاری‌شدهٔ MASQUE از سرور موزیلا در کشور انتخابی‌تان عبور می‌کند — آی‌پی و موقعیت واقعی شما پنهان می‌ماند و برنامه‌های بانکی و حساس مستقیم وصل می‌شوند.</string>
+    <string name="how_killswitch">کیل‌سوییچ می‌خواهید؟ خود اندروید این امکان را دارد: تنظیمات اندروید ← شبکه و اینترنت ← VPN ← FPN Tunnel را باز کنید و «VPN همیشه‌روشن» و «مسدود کردن اتصال‌های بدون VPN» را فعال کنید. اگر تونل قطع شود، تا برگشتنش هیچ ترافیکی از گوشی بیرون نمی‌رود.</string>
 
     <!-- Notification + tile -->
     <string name="notif_connected">متصل — از مسیر Mozilla MASQUE</string>

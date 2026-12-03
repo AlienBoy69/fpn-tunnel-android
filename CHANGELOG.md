@@ -4,6 +4,58 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.7.0]
+
+### Fixed — reconnects no longer depend on the system DNS resolver
+- Research N14 (Kumiho v1.3.0 pattern): control-plane requests
+  (Firefox Accounts, Guardian, the server list) now resolve in the
+  order **persisted edge IP cache → bootstrap DoH race → UDP DNS →
+  system resolver last**. The control plane previously kept only an
+  in-memory cache, so after a tunnel drop a reconnect re-resolved
+  Mozilla's hosts from scratch — exactly when a filtered network's
+  system resolver answers "server misbehaving" or returns block
+  addresses. `FpnNet` now seeds from and writes back the same
+  on-disk `fpn_dns.json` edge cache the gateway resolver uses.
+- The system resolver's answer is validated on both resolver paths:
+  a non-public (sinkhole) answer or no answer at all is now a
+  distinct failure — `ResolverMisbehavingException` — instead of an
+  address the app would try to use. The Connection Doctor names it
+  with the new code **E9** ("the network's DNS resolver is
+  misbehaving") instead of folding it into a generic failure, and
+  the cached-pass grace is unaffected: a reconnect can still ride a
+  cached pass while the resolver is broken.
+
+### Fixed — a hung gateway is recycled instead of hanging forever
+- Research N15 (Kumiho v1.3.0 rule): a gateway that accepts the TLS
+  session but never answers CONNECTs was invisible to the existing
+  health logic, which only quarantines 5xx answers. The engine now
+  counts **destination timeouts** (the CONNECT leg timing out after
+  the session is up; DNS and gateway-setup timeouts never count):
+  **10 in a row with no successful CONNECT in between** close the
+  upstream session — pooled sockets are drained and a fresh upstream
+  is picked. Any successful CONNECT, or a new session/upstream,
+  resets the count. The current run is visible in the engine status
+  as `destTimeoutRun`.
+
+### Fixed — HTTP 451 (blocked region) falls back instead of failing
+- Research N12 (Kumiho v1.1.1 pattern): when Mozilla's edge answers
+  **HTTP 451**, the app now retries automatically — FxA requests
+  (sign-in steps and both token-mint paths) retry on the sibling
+  host (`oauth.accounts.firefox.com` ↔ `api.accounts.firefox.com`),
+  and a Guardian pass fetch retries the doubled `/api/v1/fpn/`
+  path (probed live 2026-12-03: the doubled route reaches Guardian
+  — it answers 401 unauthenticated, not 404). If every route still
+  answers 451, the failure is named plainly as a blocked region:
+  the sign-in screen says so, and the Connection Doctor reports the
+  new code **E10** instead of a generic error.
+
+### Added — kill-switch guidance
+- Research N13: the "How it works" screen, the README and the
+  Persian guide now point at Android's own fail-closed setting —
+  **Always-on VPN** + **Block connections without VPN** (Android
+  Settings → Network & internet → VPN → FPN Tunnel). Android gives
+  apps no kill-switch API; the OS setting is the real one.
+
 ## [4.6.0]
 
 ### Changed — VPN token mint uses the OAuth authorization-code flow

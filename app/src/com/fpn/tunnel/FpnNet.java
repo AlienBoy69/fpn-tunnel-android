@@ -32,6 +32,20 @@ import javax.net.ssl.SSLSocketFactory;
 public final class FpnNet {
     private FpnNet() {}
 
+    /**
+     * Distinct failure (research N14): every independent resolution
+     * path failed AND the system resolver — the last resort — could
+     * not answer, or answered with a non-public (sinkhole/block)
+     * address. This is the "server misbehaving" reconnect failure
+     * Kumiho v1.3.0 names: after the tunnel goes down the system
+     * resolver is exactly the component that cannot be trusted, so
+     * the Doctor gets its own reason code (E9) for it instead of a
+     * generic network failure.
+     */
+    public static final class ResolverMisbehavingException extends IOException {
+        ResolverMisbehavingException(String msg) { super(msg); }
+    }
+
     public static final class Resp {
         public int status;
         public String body = "";
@@ -42,6 +56,82 @@ public final class FpnNet {
     private static final java.util.Map<String, Object[]> DNS_CACHE =
             new java.util.concurrent.ConcurrentHashMap<>();
 
+    // ── edge IP cache on disk (research N14) ─────────────────────────────
+    // Shared with the engine's gateway resolver: fpn_dns.json in the
+    // app's files dir, {host: {"ip": ..., "at": ...}}. Control-plane
+    // hosts (FxA, Guardian, Remote Settings) seed from it BEFORE any
+    // live lookup — the edge-IP-cache step of the ordering
+    // cache -> bootstrap DoH -> system resolver last — and every fresh
+    // answer is written back, so a reconnect never has to depend on a
+    // resolver that a just-died tunnel broke. Hand-rolled JSON (this
+    // class stays free of org.json, like the rest of it); the shape
+    // matches what FpnEngine.persistDns writes, and each side
+    // tolerates the other's file.
+    private static boolean diskSeeded;
+    private static final Object DISK_LOCK = new Object();
+
+    private static File dnsCacheFile(File logFile) {
+        if (logFile == null) return null;
+        File dir = logFile.getParentFile();
+        return dir != null ? new File(dir, "fpn_dns.json") : null;
+    }
+
+    private static String readFileText(File f) throws IOException {
+        java.io.FileInputStream in = new java.io.FileInputStream(f);
+        try { return readAll(in); } finally { try { in.close(); } catch (Exception ignored) { } }
+    }
+
+    private static void seedDiskCache(File logFile) {
+        synchronized (DISK_LOCK) {
+            if (diskSeeded) return;
+            diskSeeded = true;
+            File f = dnsCacheFile(logFile);
+            if (f == null || !f.exists()) return;
+            try {
+                String raw = readFileText(f);
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("\"([^\"]+)\":\\{\"ip\":\"([0-9.]+)\"").matcher(raw);
+                long exp = System.currentTimeMillis() + 300000;
+                while (m.find()) {
+                    try {
+                        InetAddress ip = InetAddress.getByName(m.group(2));
+                        if (isPublic(ip)) DNS_CACHE.put(m.group(1), new Object[]{ip, exp});
+                    } catch (Exception ignored) { }
+                }
+            } catch (Exception ignored) { }
+        }
+    }
+
+    private static void persistDns(File logFile, String host, InetAddress ip) {
+        File f = dnsCacheFile(logFile);
+        if (f == null) return;
+        synchronized (DISK_LOCK) {
+            try {
+                java.util.Map<String, String> entries = new java.util.LinkedHashMap<>();
+                if (f.exists()) {
+                    String raw = readFileText(f);
+                    java.util.regex.Matcher m = java.util.regex.Pattern
+                            .compile("\"([^\"]+)\":\\{\"ip\":\"([0-9.]+)\",\"at\":(\\d+)").matcher(raw);
+                    while (m.find())
+                        entries.put(m.group(1), "\"ip\":\"" + m.group(2) + "\",\"at\":" + m.group(3));
+                }
+                entries.put(host, "\"ip\":\"" + ip.getHostAddress()
+                        + "\",\"at\":" + System.currentTimeMillis());
+                StringBuilder sb = new StringBuilder("{");
+                for (java.util.Map.Entry<String, String> e : entries.entrySet()) {
+                    if (sb.length() > 1) sb.append(',');
+                    sb.append('"').append(e.getKey()).append("\":{").append(e.getValue()).append('}');
+                }
+                sb.append('}');
+                File tmp = new File(f.getParentFile(), "fpn_dns.json.net-tmp");
+                java.io.FileOutputStream fos = new java.io.FileOutputStream(tmp);
+                fos.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+                fos.close();
+                if (!tmp.renameTo(f)) { try { f.delete(); } catch (Exception ignored) { } tmp.renameTo(f); }
+            } catch (Exception ignored) { }
+        }
+    }
+
     // ── resolution (mirrors the engine's resolver strategy) ────────────────
     public static InetAddress resolvePublic(File logFile, String host) throws IOException {
         try {
@@ -51,6 +141,14 @@ public final class FpnNet {
         Object[] hit = DNS_CACHE.get(host);
         if (hit != null && System.currentTimeMillis() < (Long) hit[1])
             return (InetAddress) hit[0];
+        // N14: the persisted edge IP cache outranks every live lookup.
+        seedDiskCache(logFile);
+        hit = DNS_CACHE.get(host);
+        if (hit != null && System.currentTimeMillis() < (Long) hit[1]) {
+            InetAddress seeded = (InetAddress) hit[0];
+            log(logFile, "resolved " + host + " -> " + seeded.getHostAddress() + " via disk seed");
+            return seeded;
+        }
         // Race the DoH resolver set (research: current + 8.8.4.4 /
         // 1.0.0.1 / 9.9.9.9): first public answer wins, so one filtered
         // or dead resolver cannot stall sign-in or pass fetch.
@@ -79,6 +177,7 @@ public final class FpnNet {
         InetAddress raced = dohHit.get();
         if (raced != null) {
             DNS_CACHE.put(host, new Object[]{raced, System.currentTimeMillis() + 300000});
+            persistDns(logFile, host, raced);
             log(logFile, "resolved " + host + " -> " + raced.getHostAddress() + " via DoH race");
             return raced;
         }
@@ -88,12 +187,28 @@ public final class FpnNet {
                 InetAddress ip = udpResolve(host, srv);
                 if (ip != null) {
                     DNS_CACHE.put(host, new Object[]{ip, System.currentTimeMillis() + 300000});
+                    persistDns(logFile, host, ip);
                     log(logFile, "resolved " + host + " -> " + ip.getHostAddress() + " via UDP " + srv);
                     return ip;
                 }
             } catch (Exception ignored) { }
         }
-        InetAddress sys = InetAddress.getByName(host);
+        // System resolver LAST (N14) — and never trusted blindly: a
+        // non-public answer is the sinkhole signature, and no answer
+        // at all is the "server misbehaving" case. Both are the
+        // distinct ResolverMisbehavingException, not a usable result.
+        InetAddress sys;
+        try {
+            sys = InetAddress.getByName(host);
+        } catch (Exception e) {
+            throw new ResolverMisbehavingException("system resolver misbehaving for "
+                    + host + ": no answer (" + e.getMessage() + ") after DoH/UDP failed");
+        }
+        if (!isPublic(sys)) {
+            throw new ResolverMisbehavingException("system resolver misbehaving for "
+                    + host + ": answered non-public " + sys.getHostAddress()
+                    + " (sinkhole signature)");
+        }
         log(logFile, "resolved " + host + " -> " + sys.getHostAddress() + " via SYSTEM (last resort)");
         return sys;
     }

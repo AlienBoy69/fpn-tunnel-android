@@ -61,6 +61,10 @@ import javax.net.ssl.SSLSocketFactory;
  */
 public final class FxaLogin {
     public static final String PROD_API = "https://api.accounts.firefox.com/v1";
+    /** The same FxA auth server behind Mozilla's OAuth hostname —
+     *  the sibling retried when the api host's edge answers HTTP 451
+     *  (blocked region, research N12). */
+    public static final String SIBLING_API = "https://oauth.accounts.firefox.com/v1";
     public static final String STAGE_API = "https://api-accounts.stage.mozaws.net/v1";
     /** The VPN/FPN OAuth client id; also the login "service" value. */
     public static final String VPN_CLIENT_ID = "5882386c6d801776";
@@ -248,7 +252,17 @@ public final class FxaLogin {
     // ── transport ───────────────────────────────────────────────────────────
     private JSONObject request(String method, String path, JSONObject payload,
                                String sessionToken) throws Exception {
-        URL url = new URL(apiBase + path);
+        JSONObject data = requestOn(new URL(apiBase + path), method, payload, sessionToken);
+        if (data.optInt("_status") == 451 && PROD_API.equals(apiBase)) {
+            // N12: blocked region at this host's edge — the same auth
+            // server answers on the oauth hostname; retry there once.
+            data = requestOn(new URL(SIBLING_API + path), method, payload, sessionToken);
+        }
+        return data;
+    }
+
+    private JSONObject requestOn(URL url, String method, JSONObject payload,
+                                 String sessionToken) throws Exception {
         String body = payload == null ? null : payload.toString();
         if (sessionToken == null) {
             return requestOnce(method, url, body, null);
@@ -294,6 +308,10 @@ public final class FxaLogin {
         try {
             r = FpnNet.request(factory, logFile, method, url.toString(), headers,
                     body == null ? null : body.getBytes(StandardCharsets.UTF_8));
+        } catch (FpnNet.ResolverMisbehavingException rme) {
+            // N14: the URLConnection fallback resolves through the
+            // same misbehaving system resolver — surface the signal.
+            throw rme;
         } catch (Exception netErr) {
             HttpURLConnection c = (HttpURLConnection) url.openConnection();
             c.setRequestMethod(method);
@@ -478,6 +496,15 @@ public final class FxaLogin {
                     "Mozilla's anti-bot check stopped the in-app sign-in. "
                     + "Use the web sign-in button below instead — it opens "
                     + "Mozilla's own sign-in page.");
+        // Research N12 (2026-12-03): HTTP 451 is a blocked region at
+        // Mozilla's edge. request() already retried the sibling host
+        // before this mapping runs, so a 451 here means both hosts
+        // refused — say that plainly instead of a generic failure.
+        if (status == 451)
+            return new FxaError(errno, status, "E7",
+                    "Mozilla is refusing sign-in from this region (HTTP 451). "
+                    + "The app already retried Mozilla's alternate host. "
+                    + "Try another network, or connect a VPN first and sign in again.");
         switch (errno) {
             case 102:
                 return new FxaError(errno, status, "E2",

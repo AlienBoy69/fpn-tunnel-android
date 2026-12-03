@@ -31,6 +31,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   E8 Mozilla's sign-in/pass hosts blocked on this network, while
  *      the exit servers themselves are reachable (DIAG-2026-11-16:
  *      ISP filtering of Fastly's 151.101.0.0/16) — try another network
+ *   E9 the network's DNS resolver is misbehaving (research N14: it
+ *      fails or returns block addresses for Mozilla's hosts, so a
+ *      reconnect cannot resolve them) — try another network
+ *   E10 Mozilla is refusing requests from this region (HTTP 451,
+ *      research N12; the sibling host / doubled Guardian path were
+ *      already retried automatically)
  *
  * Every step is also logged to fpn_log.txt with a "doctor:" prefix.
  * Repairs: refresh pass -> re-pick server -> AUTO fallback -> Smart
@@ -89,6 +95,8 @@ public final class ConnectionDoctor {
             case "E5": return c.getString(R.string.reason_e5);
             case "E6": return c.getString(R.string.reason_e6);
             case "E8": return c.getString(R.string.reason_e8);
+            case "E9": return c.getString(R.string.reason_e9);
+            case "E10": return c.getString(R.string.reason_e10);
             default:   return c.getString(R.string.reason_e7);
         }
     }
@@ -179,11 +187,14 @@ public final class ConnectionDoctor {
             } catch (Exception e) {
                 checks.add(S(R.string.chk_engine_start_failed, e.getMessage()));
                 dlog("check: engine start failed: " + e.getMessage());
-                // DIAG-2026-11-16: the engine's warm-up pass fetch is
-                // usually what dies here; if it died in transport
-                // while a gateway answers, name the real cause (E8)
-                // instead of a generic "server unreachable".
-                if (passHostBlocked(eng)) {
+                // N14: if the warm-up fetch died because the system
+                // resolver is misbehaving, name that (E9) — it is a
+                // different failure from a filtered pass host (E8).
+                if (eng != null && eng.passFetchWasResolverFailure()) {
+                    checks.add(S(R.string.chk_resolver_bad));
+                    dlog("check: E9 signature — system resolver misbehaving");
+                    finish("E9", false);
+                } else if (passHostBlocked(eng)) {
                     checks.add(S(R.string.chk_pass_blocked));
                     dlog("check: E8 signature — pass hosts unreachable, gateway answers");
                     finish("E8", false);
@@ -323,6 +334,12 @@ public final class ConnectionDoctor {
         // repairs can fix that, and E3's "exit server unreachable"
         // would name the wrong half of the path.
         FpnEngine lastEng = svc.engineRef() != null ? svc.engineRef() : eng;
+        if (lastEng != null && lastEng.passFetchWasResolverFailure()) {
+            checks.add(S(R.string.chk_resolver_bad));
+            dlog("check: E9 signature — system resolver misbehaving");
+            finish("E9", false);
+            return;
+        }
         if (passHostBlocked(lastEng)) {
             checks.add(S(R.string.chk_pass_blocked));
             dlog("check: E8 signature — pass hosts unreachable, gateway answers");
@@ -371,6 +388,8 @@ public final class ConnectionDoctor {
             return "E2";
         if (m.contains("no session token") || m.contains("errno 110")
                 || m.contains("sign-in has ended")) return "E2";
+        if (m.contains("resolver misbehaving")) return "E9";
+        if (m.contains("HTTP 451")) return "E10";
         if (m.contains("FxA refused") || m.contains("proxy pass: HTTP 401")
                 || m.contains("proxy pass: HTTP 403")) return "E5";
         if (m.contains("proxy pass: HTTP 5")) return "E4";

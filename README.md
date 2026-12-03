@@ -206,6 +206,10 @@ Output: `build/out/FpnTunnel.apk`.
 - Android may drop the VPN permission when the app is updated; if
   Connect stops working after an update, open the app and tap Connect
   again (re-granting if asked).
+- There is no in-app kill switch (Android offers no API for one).
+  For fail-closed behaviour use the OS setting: Android Settings →
+  Network & internet → VPN → FPN Tunnel → enable **Always-on VPN**
+  and **Block connections without VPN**.
 
 ## Legacy: Termux engine (v1)
 
