@@ -36,7 +36,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *      reconnect cannot resolve them) — try another network
  *   E10 Mozilla is refusing requests from this region (HTTP 451,
  *      research N12; the sibling host / doubled Guardian path were
- *      already retried automatically)
+ *      already retried automatically, and a configured control-plane
+ *      relay too — research N18; the relay's health is probed and
+ *      named in the checks when one is configured)
  *
  * Every step is also logged to fpn_log.txt with a "doctor:" prefix.
  * Repairs: refresh pass -> re-pick server -> AUTO fallback -> Smart
@@ -397,6 +399,29 @@ public final class ConnectionDoctor {
     }
 
     private void finish(String code, boolean fixed) {
+        // Research N18: an E10 verdict with a configured relay gets
+        // one extra check — is the relay itself alive? A healthy
+        // relay under a standing E10 means the relay's own egress is
+        // region-blocked too (the remedy is a relay in a supported
+        // region); a dead relay is named as such. No new code: E10
+        // stays the verdict either way.
+        if (!fixed && "E10".equals(code) && ControlRelay.configured()) {
+            ControlRelay.Health rh;
+            try {
+                File elog = new File(svc.getFilesDir(), "engine_log.txt");
+                rh = ControlRelay.probeConfigured(
+                        FpnEngine.buildUpstreamFactory(svc, elog), elog);
+            } catch (Exception e) {
+                rh = ControlRelay.Health.UNREACHABLE;
+            }
+            if (rh == ControlRelay.Health.READY) {
+                checks.add(S(R.string.chk_relay_ok));
+                dlog("check: relay healthy, still E10 — relay egress likely region-blocked too");
+            } else {
+                checks.add(S(R.string.chk_relay_dead));
+                dlog("check: configured relay not healthy (" + rh + ")");
+            }
+        }
         StringBuilder sb = new StringBuilder();
         sb.append(S(R.string.report_title)).append("\n");
         sb.append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date())).append("\n\n");

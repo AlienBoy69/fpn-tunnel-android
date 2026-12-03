@@ -51,6 +51,14 @@ public final class FpnNet {
         public String body = "";
         /** Raw Set-Cookie header values from the response (may be empty). */
         public final java.util.List<String> setCookies = new java.util.ArrayList<>();
+        /** Response headers, case-insensitive, first value per name
+         *  (Set-Cookie is carried separately in setCookies). Research
+         *  N18: the control-plane relay's marker check needs general
+         *  response headers; this also unblocks future header-based
+         *  signals (e.g. quota headers). Only the raw-TLS path fills
+         *  this in — the URLConnection fallbacks leave it empty. */
+        public final java.util.Map<String, String> headers =
+                new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
     }
 
     private static final java.util.Map<String, Object[]> DNS_CACHE =
@@ -434,6 +442,13 @@ public final class FpnNet {
                 chunked = true;
             } else if (ln.startsWith("set-cookie:")) {
                 r.setCookies.add(lines[i].substring(lines[i].indexOf(':') + 1).trim());
+            } else {
+                int colon = lines[i].indexOf(':');
+                if (colon > 0) {
+                    String name = lines[i].substring(0, colon).trim();
+                    if (!r.headers.containsKey(name))
+                        r.headers.put(name, lines[i].substring(colon + 1).trim());
+                }
             }
         }
         ByteArrayOutputStream bodyBuf = new ByteArrayOutputStream();

@@ -73,6 +73,24 @@
     <string name="row_diag_alert">⚠ Send diagnostics — help improve FPN Tunnel</string>
     <string name="row_update">Check for updates</string>
     <string name="row_split">Apps outside the VPN</string>
+    <string name="row_relay">Relay — only if Mozilla is blocked</string>
+
+    <!-- Relay (research N18) -->
+    <string name="relay_title">Relay</string>
+    <string name="relay_enable">Use the relay when Mozilla blocks this network</string>
+    <string name="relay_url_label">RELAY ADDRESS (FULL URL, INCLUDING ITS SECRET)</string>
+    <string name="relay_url_hint">https://your-relay.workers.dev/?secret=…</string>
+    <string name="relay_warn">⚠ The relay can see your sign-in requests — including the data used to sign in. Use only a relay you run yourself or fully trust. Your VPN traffic itself never goes through the relay. Setup guide: the docs/relay folder in the app\'s repository.</string>
+    <string name="relay_test">Test relay</string>
+    <string name="relay_testing">Testing the relay…</string>
+    <string name="relay_ready">Relay is ready ✓</string>
+    <string name="relay_invalid">That address is not a valid HTTPS URL.</string>
+    <string name="relay_unreachable">The relay could not be reached. Check the address and your connection.</string>
+    <string name="relay_refused">The relay refused — the secret in the address is probably wrong.</string>
+    <string name="relay_bad_answer">The relay answered, but not like an FPN relay. Check the address.</string>
+    <string name="relay_saved">Relay settings saved</string>
+    <string name="chk_relay_ok">Relay: answers and is ready — but Mozilla still refuses, so the relay\'s own network is likely blocked too. Use a relay running in a supported region.</string>
+    <string name="chk_relay_dead">Relay: the configured relay did not answer either — check it under Settings → Relay.</string>
     <string name="state_on">ON</string>
     <string name="state_off">OFF</string>
     <string name="value_sep">" · %1$s"</string>
@@ -113,7 +131,7 @@
     <string name="reason_e7">Something unexpected went wrong. Please send diagnostics so we can look into it.</string>
     <string name="reason_e8">Mozilla\'s sign-in host is blocked on this network — the exit servers themselves are reachable. Try mobile data or a different Wi-Fi.</string>
     <string name="reason_e9">The network\'s DNS resolver is misbehaving — it fails or returns block addresses for Mozilla\'s hosts, so the app cannot resolve them. Try mobile data or a different Wi-Fi.</string>
-    <string name="reason_e10">Mozilla is refusing requests from this region (HTTP 451). The app already retried Mozilla\'s alternate host automatically. If this persists, the service may be unavailable in your country.</string>
+    <string name="reason_e10">Mozilla is refusing requests from this region (HTTP 451). The app already retried Mozilla\'s alternate host automatically. If this persists, the service may be unavailable in your country — or, if you run a relay yourself, add it under Settings → “Relay — only if Mozilla is blocked”.</string>
     <string name="chk_signin_present">Sign-in: present</string>
     <string name="chk_signin_missing">Sign-in: MISSING</string>
     <string name="chk_network_up">Device network: up</string>

@@ -203,6 +203,10 @@ public class FpnEngine {
      *  cached-grace | none. Surfaced in /status and the Doctor so a
      *  degraded connect is never mistaken for a healthy one. */
     private volatile String passSource = "none";
+    /** Research N18: how the control-plane relay last figured in a
+     *  request — unused | rescued | failed. Surfaced in /status
+     *  next to passState, on the same precedent. */
+    private volatile String relayState = "unused";
     /** The most recent pass-fetch failure (null after a success). */
     private volatile Exception lastPassError;
     private volatile boolean lastPassFetchFailed;
@@ -348,6 +352,35 @@ public class FpnEngine {
         // Caller headers win over the defaults above (e.g. a form
         // Content-Type, or the browser UA on the OAuth endpoints).
         if (extraHeaders != null) headers.putAll(extraHeaders);
+        FpnNet.Resp r = httpTransportDirect(method, url, headers, body);
+        // Research N18: an HTTP 451 is a region block at Mozilla's
+        // edge — every retry from this IP fails the same way (the
+        // call sites' N12 sibling/doubled-path retries included), so
+        // when the user configured a relay, exactly one relayed
+        // attempt gets to change the request's origin. This covers
+        // the Guardian pass fetch, both token-mint paths and the
+        // server list, which all pass through here. A relay failure
+        // never masks the original 451.
+        if (r.status == 451 && ControlRelay.configured()) {
+            FpnNet.Resp rr = ControlRelay.relayed(upstreamFactory, logFile,
+                    method, url.toString(), headers, body);
+            if (rr != null && rr.status != 451) {
+                relayState = "rescued";
+                log("relay: rescued " + url.getHost() + " via configured relay");
+                return rr;
+            }
+            relayState = "failed";
+            log("relay: attempt via " + ControlRelay.relayHost()
+                    + " did not rescue " + url.getHost());
+        }
+        return r;
+    }
+
+    /** The direct attempts only: FpnNet raw TLS, URLConnection
+     *  fallback. httpTransport wraps this with the N18 relay leg. */
+    private FpnNet.Resp httpTransportDirect(String method, URL url,
+                                            java.util.Map<String, String> headers,
+                                            byte[] body) throws Exception {
         try {
             return FpnNet.request(upstreamFactory, logFile, method, url.toString(), headers, body);
         } catch (Exception netErr) {
@@ -636,6 +669,11 @@ public class FpnEngine {
             if (r.status == 451)
                 throw new Exception("proxy pass: blocked region (HTTP 451)");
         }
+        return acceptPass(r);
+    }
+
+    /** Validate a Guardian token response and cache the pass. */
+    private String acceptPass(FpnNet.Resp r) throws Exception {
         if (r.status != 200) throw new Exception("proxy pass: HTTP " + r.status);
         JSONObject data = new JSONObject(r.body);
         String token = data.optString("token", null);
@@ -650,6 +688,22 @@ public class FpnEngine {
         return passCache;
     }
 
+    /** Research N18: the pass fetch, relayed. Guardian TRANSPORT
+     *  failures (Iranian networks blackhole vpn.mozilla.org instead
+     *  of answering 451 — arman-vpn-client's field evidence) get one
+     *  relayed attempt before the cached-pass grace: a live pass
+     *  beats a grace pass. Throws on any failure; the caller keeps
+     *  its original error and grace path. */
+    private String fetchPassViaRelay() throws Exception {
+        String accessToken = getAccessToken();
+        java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
+        headers.put("Authorization", "Bearer " + accessToken);
+        FpnNet.Resp r = ControlRelay.relayed(upstreamFactory, logFile, "GET",
+                "https://" + GUARDIAN_HOST + "/api/v1/fpn/token", headers, null);
+        if (r == null) throw new Exception("relay did not answer");
+        return acceptPass(r);
+    }
+
     /** Fetch, with the cached-grace fallback described above. Callers
      *  hold this engine's monitor (currentPass is synchronized;
      *  synchronized is reentrant). */
@@ -661,6 +715,29 @@ public class FpnEngine {
             lastPassFetchFailed = false;
             return t;
         } catch (Exception e) {
+            // Research N18: a TRANSPORT failure (no HTTP answer at
+            // all) with a configured relay gets one relayed fetch
+            // before the grace — the relay changes the origin, which
+            // is exactly what a blackholed Guardian needs. A
+            // definitive Mozilla answer (4xx, a dead sign-in, a 451
+            // that already had its relay leg inside httpTransport)
+            // is never routed around here.
+            if (passFailureIsTransport(e)
+                    && !String.valueOf(e.getMessage()).contains("HTTP 451")
+                    && ControlRelay.configured()) {
+                try {
+                    String t = fetchPassViaRelay();
+                    relayState = "rescued";
+                    passSource = "fresh";
+                    lastPassError = null;
+                    lastPassFetchFailed = false;
+                    log("relay: rescued pass fetch via configured relay");
+                    return t;
+                } catch (Exception re) {
+                    relayState = "failed";
+                    log("relay: pass fetch via relay failed (" + re.getMessage() + ")");
+                }
+            }
             lastPassError = e;
             lastPassFetchFailed = true;
             long now = System.currentTimeMillis() / 1000;
@@ -1957,6 +2034,7 @@ public class FpnEngine {
                             .put("passExpiresInSec", passCache != null
                                     ? Math.max(0, passExpiresSec - System.currentTimeMillis() / 1000) : JSONObject.NULL)
                             .put("passState", passSource)
+                            .put("relayState", relayState)
                             .put("destTimeoutRun", destTimeoutRun.get())
                             .put("bytesUp", sessionUp.get())
                             .put("bytesDown", sessionDown.get());

@@ -15,6 +15,10 @@ public class FpnApp extends Application {
         // into the multi-account store (account #1). Runs before any
         // component can read the session; idempotent.
         FpnSession.ensureMigrated(this);
+        // Research N18: the control-plane relay reads its setting
+        // from prefs; the engine and sign-in flow hold no Context,
+        // so bind the application context once, here.
+        ControlRelay.bind(this);
         ErrorReporter.installCrashHandler(this);
         ErrorReporter.flushAsync(this);
         // Pass resilience (DIAG-2026-11-16): keep a fresh Guardian

@@ -210,6 +210,14 @@ Output: `build/out/FpnTunnel.apk`.
   For fail-closed behaviour use the OS setting: Android Settings →
   Network & internet → VPN → FPN Tunnel → enable **Always-on VPN**
   and **Block connections without VPN**.
+- On networks that block Mozilla itself (sign-in / pass requests
+  answered HTTP 451, or the pass service unreachable), retries from
+  the same IP cannot help. You can run your own tiny **relay** for
+  just those sign-in/pass/server-list requests — see
+  [docs/relay](docs/relay/README.md) (راهنمای فارسی:
+  [docs/relay/README-fa.md](docs/relay/README-fa.md)) and
+  Settings → “Relay — only if Mozilla is blocked”. VPN traffic
+  itself never goes through the relay.
 
 ## Legacy: Termux engine (v1)
 

@@ -249,6 +249,11 @@ public final class FxaLogin {
                 + "\", hash=\"" + hash + "\", mac=\"" + macB64 + "\"";
     }
 
+    /** Research N18: the configured relay refused the replay or
+     *  could not be reached. The caller keeps its original (direct)
+     *  result — a relay failure never replaces a Mozilla answer. */
+    private static final class RelayUnavailable extends Exception { }
+
     // ── transport ───────────────────────────────────────────────────────────
     private JSONObject request(String method, String path, JSONObject payload,
                                String sessionToken) throws Exception {
@@ -257,24 +262,42 @@ public final class FxaLogin {
             // N12: blocked region at this host's edge — the same auth
             // server answers on the oauth hostname; retry there once.
             data = requestOn(new URL(SIBLING_API + path), method, payload, sessionToken);
+            if (data.optInt("_status") == 451) {
+                // N18: both hosts refuse this region — one relayed
+                // replay of the original request changes the origin
+                // (payloads are built in memory, so replay is free).
+                // Only a non-451 relayed answer replaces the 451;
+                // anything else keeps mapError's blocked-region
+                // message as the terminal error.
+                try {
+                    JSONObject rescued = requestOn(new URL(apiBase + path), method,
+                            payload, sessionToken, true);
+                    if (rescued.optInt("_status") != 451) data = rescued;
+                } catch (RelayUnavailable ignored) { }
+            }
         }
         return data;
     }
 
     private JSONObject requestOn(URL url, String method, JSONObject payload,
                                  String sessionToken) throws Exception {
+        return requestOn(url, method, payload, sessionToken, false);
+    }
+
+    private JSONObject requestOn(URL url, String method, JSONObject payload,
+                                 String sessionToken, boolean viaRelay) throws Exception {
         String body = payload == null ? null : payload.toString();
         if (sessionToken == null) {
-            return requestOnce(method, url, body, null);
+            return requestOnce(method, url, body, null, viaRelay);
         }
         // Bearer first (documented preferred scheme); HAWK only if refused.
-        JSONObject data = requestOnce(method, url, body, bearerFor(sessionToken));
+        JSONObject data = requestOnce(method, url, body, bearerFor(sessionToken), viaRelay);
         if (data.optInt("_status") != 401) return data;
         Creds creds = credsFor(sessionToken);
         long ts = System.currentTimeMillis() / 1000;
         for (int attempt = 0; ; attempt++) {
             String auth = hawkHeader(method, url, body, creds, ts);
-            data = requestOnce(method, url, body, auth);
+            data = requestOnce(method, url, body, auth, viaRelay);
             if (data.optInt("errno", -1) == 111 && data.has("serverTime") && attempt == 0) {
                 ts = data.getLong("serverTime");
                 continue;
@@ -293,6 +316,11 @@ public final class FxaLogin {
 
     private JSONObject requestOnce(String method, URL url, String body, String auth)
             throws Exception {
+        return requestOnce(method, url, body, auth, false);
+    }
+
+    private JSONObject requestOnce(String method, URL url, String body, String auth,
+                                   boolean viaRelay) throws Exception {
         Map<String, String> headers = new LinkedHashMap<>();
         if (body != null) headers.put("Content-Type", "application/json");
         if (auth != null) headers.put("Authorization", auth);
@@ -305,6 +333,24 @@ public final class FxaLogin {
             headers.put("Cookie", sb.toString());
         }
         FpnNet.Resp r;
+        if (viaRelay) {
+            // N18: replay through the configured relay instead of
+            // the direct transports. ControlRelay returns null for
+            // every non-rescue (unset, refused, unmarked) — that is
+            // RelayUnavailable here, never a fabricated answer.
+            r = ControlRelay.relayed(factory, logFile, method, url.toString(), headers,
+                    body == null ? null : body.getBytes(StandardCharsets.UTF_8));
+            if (r == null) throw new RelayUnavailable();
+            for (String sc : r.setCookies) {
+                int semi = sc.indexOf(';');
+                String pair = (semi >= 0 ? sc.substring(0, semi) : sc).trim();
+                int eq = pair.indexOf('=');
+                if (eq > 0) cookies.put(pair.substring(0, eq).trim(), pair.substring(eq + 1).trim());
+            }
+            JSONObject relayData = new JSONObject(r.body == null || r.body.isEmpty() ? "{}" : r.body);
+            relayData.put("_status", r.status);
+            return relayData;
+        }
         try {
             r = FpnNet.request(factory, logFile, method, url.toString(), headers,
                     body == null ? null : body.getBytes(StandardCharsets.UTF_8));

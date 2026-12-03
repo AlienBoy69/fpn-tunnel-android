@@ -4,6 +4,48 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.8.0]
+
+### Added — control-plane relay fallback (research N18)
+- When Mozilla's edge answers **HTTP 451** to the user's own IP (a
+  region block), every retry from that IP fails the same way — the
+  4.7.0 sibling-host / doubled-path retries included. The app can
+  now make **one** attempt through a **relay the user runs
+  themselves** (a small Cloudflare Worker or PHP script; templates
+  and a self-host guide ship in `docs/relay/`, EN + FA). The relay
+  changes the *origin* of the request — and only ever carries
+  control-plane requests: Firefox Accounts sign-in, the Guardian
+  pass fetch, and the server list. VPN traffic never touches it.
+- Coverage: the relay leg sits in the engine's single transport,
+  so the pass fetch, both token-mint paths and the server list all
+  gain it; a Guardian **transport** failure (the pass host
+  blackholed rather than answering 451 — the pattern observed on
+  Iranian networks) also gets one relayed pass fetch before the
+  cached-pass grace; native sign-in replays through the relay after
+  the sibling host still answers 451. Exactly one relay attempt
+  per logical request, and a relay failure never masks the
+  original error.
+- A relayed answer is accepted only when it provably crossed the
+  relay (an `X-Fpn-Relay: 1` marker and no `X-Relay-Error`), so an
+  edge error page generated before the relay ran can never be
+  mistaken for a Mozilla answer.
+- Settings gains **“Relay — only if Mozilla is blocked”**: an
+  enable switch, the relay URL field, a staged **Test relay**
+  button (unreachable / wrong secret / ready), and the warning
+  that the relay's operator can see sign-in requests — the relay
+  reads control-plane plaintext, including the password-equivalent
+  FxA authPW, so the secret is mandatory and only user-supplied
+  relays are accepted. The relay URL is never written to any log
+  (its host only). Rescues surface as `relayState` in the engine
+  status and a `relay:` log line.
+- The Connection Doctor keeps code **E10** for the 451 verdict;
+  its text now points at the relay setting, and when a relay is
+  configured the Doctor probes its health as an extra check —
+  naming a dead relay, or noting that a healthy relay under a
+  standing 451 means the relay's own egress is region-blocked too.
+- `FpnNet` responses now carry a general header map (needed for
+  the relay marker check).
+
 ## [4.7.0]
 
 ### Fixed — reconnects no longer depend on the system DNS resolver

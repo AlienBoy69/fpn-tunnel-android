@@ -72,6 +72,24 @@
     <string name="row_diag_alert">⚠ ارسال گزارش تشخیصی — برای بهتر شدن FPN Tunnel</string>
     <string name="row_update">بررسی به‌روزرسانی</string>
     <string name="row_split">برنامه‌های خارج از VPN</string>
+    <string name="row_relay">رله — فقط اگر موزیلا مسدود است</string>
+
+    <!-- Relay (research N18) -->
+    <string name="relay_title">رله</string>
+    <string name="relay_enable">وقتی موزیلا این شبکه را مسدود کرد، از رله استفاده کن</string>
+    <string name="relay_url_label">نشانی رله (URL کامل، همراه با رمز آن)</string>
+    <string name="relay_url_hint">https://your-relay.workers.dev/?secret=…</string>
+    <string name="relay_warn">⚠ رله می‌تواند درخواست‌های ورود شما را ببیند — از جمله داده‌هایی که برای ورود استفاده می‌شود. فقط از رله‌ای استفاده کنید که خودتان اجرا می‌کنید یا کاملاً به آن اعتماد دارید. ترافیک خود VPN هرگز از رله رد نمی‌شود. راهنمای راه‌اندازی: پوشهٔ docs/relay در مخزن برنامه.</string>
+    <string name="relay_test">آزمایش رله</string>
+    <string name="relay_testing">در حال آزمایش رله…</string>
+    <string name="relay_ready">رله آماده است ✓</string>
+    <string name="relay_invalid">این نشانی یک URL معتبر HTTPS نیست.</string>
+    <string name="relay_unreachable">به رله نتوانستیم برسیم. نشانی و اتصالتان را بررسی کنید.</string>
+    <string name="relay_refused">رله رد کرد — احتمالاً رمز داخل نشانی اشتباه است.</string>
+    <string name="relay_bad_answer">رله پاسخ داد، ولی مثل یک رلهٔ FPN پاسخ نداد. نشانی را بررسی کنید.</string>
+    <string name="relay_saved">تنظیمات رله ذخیره شد</string>
+    <string name="chk_relay_ok">رله: پاسخ می‌دهد و آماده است — ولی موزیلا هنوز رد می‌کند، پس احتمالاً شبکهٔ خود رله هم مسدود است. از رله‌ای استفاده کنید که در یک منطقهٔ پشتیبانی‌شده اجرا می‌شود.</string>
+    <string name="chk_relay_dead">رله: رلهٔ تنظیم‌شده هم پاسخ نداد — آن را در تنظیمات ← رله بررسی کنید.</string>
     <string name="state_on">روشن</string>
     <string name="state_off">خاموش</string>
     <string name="value_sep">" · %1$s"</string>
@@ -112,7 +130,7 @@
     <string name="reason_e7">خطای پیش‌بینی‌نشده‌ای رخ داد. لطفاً گزارش تشخیصی بفرستید تا بررسی کنیم.</string>
     <string name="reason_e8">میزبان ورود موزیلا روی این شبکه مسدود است — خود سرورهای خروجی در دسترس‌اند. دادهٔ همراه یا وای‌فای دیگری را امتحان کنید.</string>
     <string name="reason_e9">پاسخ‌گوی DNS این شبکه درست کار نمی‌کند — نشانی میزبان‌های موزیلا را پیدا نمی‌کند یا نشانی مسدود برمی‌گرداند. دادهٔ همراه یا وای‌فای دیگری را امتحان کنید.</string>
-    <string name="reason_e10">موزیلا درخواست‌ها را از این منطقه رد می‌کند (HTTP 451). برنامه به‌صورت خودکار میزبان جایگزین موزیلا را هم امتحان کرد. اگر ادامه داشت، شاید این سرویس در کشور شما در دسترس نباشد.</string>
+    <string name="reason_e10">موزیلا درخواست‌ها را از این منطقه رد می‌کند (HTTP 451). برنامه به‌صورت خودکار میزبان جایگزین موزیلا را هم امتحان کرد. اگر ادامه داشت، شاید این سرویس در کشور شما در دسترس نباشد — یا اگر خودتان رله‌ای اجرا می‌کنید، آن را در تنظیمات ← «رله — فقط اگر موزیلا مسدود است» اضافه کنید.</string>
     <string name="chk_signin_present">ورود: موجود است</string>
     <string name="chk_signin_missing">ورود: وجود ندارد</string>
     <string name="chk_network_up">اینترنت گوشی: برقرار</string>

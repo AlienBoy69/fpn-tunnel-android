@@ -35,7 +35,7 @@ import java.net.URL;
  */
 public class SettingsActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private TextView statusLine, bioValue, errValue, rootValue, updValue, splitValue;
+    private TextView statusLine, bioValue, errValue, rootValue, updValue, splitValue, relayValue;
     private View acctRowView;
     private TextView usageBody;
     private boolean doctorRunning = false;
@@ -115,6 +115,11 @@ public class SettingsActivity extends Activity {
         connCard.addView(Ui.row(this, getString(R.string.row_split), splitValue,
                 v -> SplitTunnel.show(this, msg -> statusLine.setText(msg),
                         this::refreshSplitValue)));
+        connCard.addView(Ui.divider(this));
+        relayValue = new TextView(this);
+        connCard.addView(Ui.row(this, getString(R.string.row_relay), relayValue,
+                v -> RelayUi.show(this, msg -> statusLine.setText(msg),
+                        this::refreshRelayValue)));
         root.addView(connCard);
 
         // ── usage ────────────────────────────────────────────────
@@ -193,6 +198,7 @@ public class SettingsActivity extends Activity {
         refreshAccountRow();
         refreshUsage();
         refreshSplitValue();
+        refreshRelayValue();
         if (errValue != null)
             errValue.setText(getString(ErrorReporter.isEnabled(this)
                     ? R.string.state_on : R.string.state_off));
@@ -393,12 +399,21 @@ public class SettingsActivity extends Activity {
             splitValue.setText(String.valueOf(SplitTunnel.userExcluded(this).size()));
     }
 
+    /** Value on the relay row (research N18): ON only when the
+     *  relay is enabled and its URL is usable. */
+    private void refreshRelayValue() {
+        if (relayValue != null)
+            relayValue.setText(getString(RelayUi.isOn(this)
+                    ? R.string.state_on : R.string.state_off));
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         alive = true;
         refreshUsage();
         refreshSplitValue();
+        refreshRelayValue();
         ui.post(usageTick);
     }
 
