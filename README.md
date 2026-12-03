@@ -5,7 +5,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/AlienBoy69/fpn-tunnel-android)](https://github.com/AlienBoy69/fpn-tunnel-android/releases)
-[![Android](https://img.shields.io/badge/Android-10%2B-blue.svg)](#requirements)
+[![Android](https://img.shields.io/badge/Android-7.1%2B-blue.svg)](#requirements)
 [![GitHub stars](https://img.shields.io/github/stars/AlienBoy69/fpn-tunnel-android?style=social)](https://github.com/AlienBoy69/fpn-tunnel-android/stargazers)
 
 A whole-phone **Firefox Private Network** (Mozilla's FPN / Mozilla VPN
@@ -32,7 +32,8 @@ FPN Tunnel is the missing client. It signs in with **your own** Firefox
 account, mints proxy passes from your own subscription, and routes the
 whole phone through Mozilla's own MASQUE servers. There is no middleman,
 no third-party server, and no account sharing — the session never leaves
-your device, and the app talks only to Mozilla endpoints.
+your device, and the app talks only to Mozilla endpoints (plus, only if
+you switch it on, a relay you run yourself — see Known limitations).
 
 It was built in Iran, for exactly the conditions users there deal with:
 filtered and unreliable DNS, gateways that fail in ways simple probes
@@ -40,33 +41,40 @@ can't see, and long routes to overseas exits. That is why connecting is
 built around **real connection health checks**, not guesswork — see
 Smart Connect below.
 
-## What's new in 4.2.0
+## What's new in 4.9.0
 
-- ⚡ **Smart Connect (Auto by default)** — on connect, the app races
-  *real* MASQUE CONNECT health dials across nearby countries and keeps
-  the first exit that actually works. No more dead picks on filtered
-  networks.
-- 🩺 **Connection Doctor** — if a connection fails, the app diagnoses
-  itself: sign-in, network, proxy pass, a real health dial, and DNS
-  sinkhole checks, then attempts repairs in order (refresh the pass →
-  switch server → fall back to Auto → restart the engine) and tells you
-  what happened in plain language, with a stable reason code (E1–E7).
-- 🔑 **Native sign-in (beta)** — email + password in the app's own form,
-  no browser or WebView, implementing Mozilla's onepw protocol
-  (including the v2 credential upgrade), email-code and TOTP
-  verification, and Password Manager autofill. The classic WebView
-  sign-in remains as a fallback — and is the only place "Sign in with
-  Google" exists, because Google federation lives inside Mozilla's own
-  web page.
-- 🔁 **Connect-health failover** — a gateway that starts answering 5xx
-  is quarantined and the app fails over to another country on its own
-  (the fix for a real incident where one gateway broke every connection
-  for a minute while looking perfectly healthy to TCP probes).
-- 🦊 **A fox that glows** — the connect button is a low-poly fox that
-  breathes and sways while connecting and glows when you're connected.
-- Plus: auto-connect on app open and after boot, a Quick Settings tile,
-  live per-session / today / all-time usage counters, and optional
-  root-mode extras on rooted phones.
+- 🔔 **Update notifications** — the app now checks quietly in the
+  background (when the tunnel connects, and about once a day) and
+  posts a system notification when a new version is out; tapping it
+  opens the in-app download-and-install prompt. One notification per
+  version, never repeated.
+- 🛰️ **Relay fallback (4.8.0)** — if Mozilla blocks your IP outright
+  (HTTP 451), the sign-in / pass / server-list requests can detour
+  once through a small relay you run yourself (a Cloudflare Worker or
+  PHP script; templates and a self-host guide ship in
+  [docs/relay](docs/relay/README.md)). VPN traffic never goes through
+  the relay.
+- 🧭 **Reconnects that survive broken DNS (4.7.0)** — control-plane
+  lookups no longer depend on the system resolver: a persisted
+  edge-IP cache first, then DNS-over-HTTPS, then plain UDP, with the
+  system resolver only as a last resort. A gateway that hangs is
+  recycled automatically, and a 451 answer falls back to Mozilla's
+  sibling host before it gives up.
+- 🩺 **Connection Doctor, now E1–E10** — the Doctor still diagnoses
+  a failed connection (sign-in, network, proxy pass, a real health
+  dial, DNS sinkhole checks), attempts repairs in order, and explains
+  the result in plain language; the reason codes now also name a
+  blocked pass host (E8), a misbehaving DNS resolver (E9), and a
+  region block (E10).
+- 🔀 **"Apps outside the VPN" (4.5)** — per-app split tunneling is
+  entirely your choice: pick exactly which apps bypass the tunnel.
+  There are no built-in exceptions.
+- And the foundations from 4.2: ⚡ **Smart Connect** (Auto races real
+  MASQUE CONNECT health dials and keeps the first exit that actually
+  works), 🔑 **native in-app sign-in** (email + password, no browser
+  or WebView), connect-health failover, a Quick Settings tile,
+  auto-connect on open and after boot, live usage counters, and a
+  🦊 fox that breathes while connecting and glows when you're in.
 
 ## Features
 
@@ -75,11 +83,12 @@ Smart Connect below.
 | 📦 **One APK, nothing else** | The proxy engine is an original Java implementation inside the app |
 | 🌍 **Whole-phone tunnel** | Every app uses the VPN slot, not just a browser |
 | 🗺️ **33-country picker + Auto** | Switch exit country live; Auto races real health dials |
-| 🔀 **Split tunneling** | Banking and other chosen apps stay on the direct connection |
+| 🔀 **Split tunneling — "Apps outside the VPN"** | You pick exactly which apps stay on the direct connection; no built-in exceptions |
 | ♻️ **Self-healing** | A watchdog rebuilds a dead engine or tunnel in place; the Doctor repairs sick connections |
 | 📊 **Real usage numbers** | Live session rate, today and all-time totals — measured on your device (the plan is Unlimited; Mozilla publishes no quota, so the app invents none) |
-| ⬆️ **Safe self-updates** | In-app updates download only from this repo and install only if the package name **and signing certificate** match the installed app |
-| 🛡️ **Hardened path** | Upstreams resolved over DNS-over-HTTPS (raced resolver set); TLS validated against the system store with a bundled Mozilla root store fallback |
+| ⬆️ **Safe self-updates** | The app notifies you when a new version is out; in-app updates download only from this repo and install only if the package name **and signing certificate** match the installed app |
+| 🛡️ **Resolver independence** | Control-plane lookups use a persisted edge-IP cache, then DNS-over-HTTPS, then UDP — the system resolver is only a last resort, so filtered DNS can't strand a reconnect |
+| 🛰️ **Relay fallback (opt-in)** | If Mozilla blocks your IP outright (HTTP 451), sign-in / pass / server-list requests can detour once through a relay you run yourself — VPN traffic never does |
 | 🔐 **Optional biometric lock** | Seal the stored session behind your fingerprint / lockscreen |
 | 🧑‍💻 **Root mode (optional)** | On rooted phones: silent self-updates, a Doctor leak test, battery-whitelist — every root feature is opt-in; the unrooted app is complete |
 
@@ -87,20 +96,27 @@ Smart Connect below.
 
 - A **Firefox account with an active FPN / Mozilla VPN subscription**
   (the app cannot create one for you).
-- **Android 10 or newer** for the current release. (An Android 7.1+
-  build is in testing for older devices.)
+- **Android 7.1 (API 25) or newer.**
 
 ## Download & install
 
 Grab **`FpnTunnel.apk`** from the
-[Releases](https://github.com/AlienBoy69/fpn-tunnel-android/releases)
-page, install it, and follow the quick start below.
+[latest release](https://github.com/AlienBoy69/fpn-tunnel-android/releases/latest)
+(currently **v4.9.0**), install it, and follow the quick start below.
+
+**Or use F-Droid:** add this project's own repository in the F-Droid
+app (Settings → Repositories → +) and install FPN Tunnel from there.
+Its builds are signed with the same key as the GitHub APKs, so
+updates work across both:
+
+- Repository: `https://alienboy69.github.io/fdroid-repo/repo`
+- Fingerprint: `5F274017AD86EDA19D5FAC1A8D53325A4CBD4FBC01DC2E96335DB9D26E5D5C1E`
 
 **About Android's install warnings:** any APK installed from outside
 the Play Store shows Android's standard "unknown source" prompt — that
 one is normal and appears for every sideloaded app. What you should
 *not* see is a "harmful app" verdict; the app is built to avoid the
-things that trigger it: only 6 permissions (listed below), no dynamic
+things that trigger it: only 8 permissions (listed below), no dynamic
 code loading, no SMS/contacts/location access, and one consistent
 signing key across releases. Don't take our word for it — verify:
 
@@ -109,20 +125,25 @@ signing key across releases. Don't take our word for it — verify:
   [Build from source](#build-from-source)).
 
 **Permissions (all of them):** `INTERNET`,
-`FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_SPECIAL_USE` (the VPN runs
-as a foreground service), `REQUEST_INSTALL_PACKAGES` (self-updates —
-signature-verified, see above), `RECEIVE_BOOT_COMPLETED`
-(auto-reconnect after reboot, only if you were connected),
-`USE_BIOMETRIC` (the optional session lock).
+`QUERY_ALL_PACKAGES` (the split-tunneling sheet lists your installed
+apps so you can pick which ones bypass the VPN — the list never
+leaves the device), `FOREGROUND_SERVICE` +
+`FOREGROUND_SERVICE_SPECIAL_USE` (the VPN runs as a foreground
+service), `REQUEST_INSTALL_PACKAGES` (self-updates —
+signature-verified, see above), `POST_NOTIFICATIONS` (the
+update-available notification; on Android 13+ the app asks for it
+once), `RECEIVE_BOOT_COMPLETED` (auto-reconnect after reboot, only
+if you were connected), `USE_BIOMETRIC` (the optional session lock).
 
 **Persian step-by-step guide (راهنمای فارسی):** [docs/guide-fa.md](docs/guide-fa.md)
 
 ## Quick start
 
 1. **Install** the APK and open **FPN Tunnel**.
-2. **Sign in** with your Mozilla email + password in the app's form
-   (beta), or use the web sign-in link below it — required if your
-   account uses Google sign-in. One-time: the app keeps the session.
+2. **Sign in** with your Mozilla email + password in the app's own
+   form — no browser needed — or use the web sign-in link below it,
+   which is required if your account uses Google sign-in. One-time:
+   the app keeps the session.
 3. Leave the country on **⚡ Auto** (recommended on filtered networks)
    or pick a country in the **Location** menu.
 4. **Tap the fox** and grant the Android VPN permission once.
@@ -199,10 +220,11 @@ Output: `build/out/FpnTunnel.apk`.
   (e.g. FCM 5228) — push notifications for some apps can lag, and
   direct-IP connections (some Telegram traffic) fail by Mozilla's
   policy, for every FPN user.
-- Native sign-in is **beta**: the protocol is implemented in full and
-  the key derivation is byte-verified, but Mozilla's stage edge refuses
-  scripted end-to-end logins, so the first full verification is a real
-  account sign-in. The WebView fallback is fully working.
+- Mozilla's anti-bot wall can refuse the native sign-in on some
+  networks (an HTTP 406 answer, or a CAPTCHA challenge). The app
+  detects that answer, says so in plain language, and points you to
+  the web sign-in button — the classic in-app web page, which is
+  also the only place "Sign in with Google" exists.
 - Android may drop the VPN permission when the app is updated; if
   Connect stops working after an update, open the app and tap Connect
   again (re-granting if asked).
