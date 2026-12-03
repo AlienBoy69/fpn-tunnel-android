@@ -39,9 +39,59 @@ public class AppUpdate {
             "https://api.github.com/repos/AlienBoy69/fpn-tunnel-android/releases/latest";
     public static final String ACTION_STATUS = "com.fpn.tunnel.UPDATE_STATUS";
 
-    public static String currentVersion(Activity a) {
+    public static String currentVersion(android.content.Context a) {
         try { return a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName; }
         catch (Exception e) { return "0"; }
+    }
+
+    /** Parsed "latest release" answer from the GitHub API. */
+    static class ReleaseInfo {
+        String tag, name, url;
+        long size;
+    }
+
+    /**
+     * Blocking fetch of the latest GitHub release (call from a worker
+     * thread). Returns null on any failure — offline, rate-limited,
+     * malformed — callers stay silent in that case. The APK asset URL
+     * is only accepted from GitHub's own release-asset hosts (Fix M).
+     */
+    static ReleaseInfo fetchLatest(android.content.Context ctx) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(API).openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            c.setRequestProperty("User-Agent", "FPN-Tunnel/" + currentVersion(ctx));
+            c.setRequestProperty("Accept", "application/vnd.github+json");
+            StringBuilder sb = new StringBuilder();
+            BufferedReader r = new BufferedReader(
+                    new InputStreamReader(c.getInputStream(), "UTF-8"));
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line);
+            r.close();
+            c.disconnect();
+            JSONObject j = new JSONObject(sb.toString());
+            ReleaseInfo rel = new ReleaseInfo();
+            rel.tag = j.optString("tag_name", "");
+            rel.name = j.optString("name", rel.tag);
+            JSONArray assets = j.optJSONArray("assets");
+            if (assets != null) {
+                for (int i = 0; i < assets.length(); i++) {
+                    JSONObject a = assets.getJSONObject(i);
+                    if (a.optString("name", "").endsWith(".apk")) {
+                        String u = a.optString("browser_download_url", null);
+                        if (u != null && isGithubAssetUrl(u)) {
+                            rel.url = u;
+                            rel.size = a.optLong("size", 0);
+                            break;
+                        }
+                    }
+                }
+            }
+            return rel;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** >0 if a is newer than b. Dot-separated numerics; a leading "v" is ignored. */
@@ -63,46 +113,13 @@ public class AppUpdate {
 
     public static void check(final Activity act, final boolean manual) {
         new Thread(() -> {
-            String tag = null, apkUrl = null, name = null;
-            long size = 0;
-            try {
-                HttpURLConnection c = (HttpURLConnection) new URL(API).openConnection();
-                c.setConnectTimeout(10000);
-                c.setReadTimeout(15000);
-                c.setRequestProperty("User-Agent", "FPN-Tunnel/" + currentVersion(act));
-                c.setRequestProperty("Accept", "application/vnd.github+json");
-                StringBuilder sb = new StringBuilder();
-                BufferedReader r = new BufferedReader(
-                        new InputStreamReader(c.getInputStream(), "UTF-8"));
-                String line;
-                while ((line = r.readLine()) != null) sb.append(line);
-                r.close();
-                c.disconnect();
-                JSONObject j = new JSONObject(sb.toString());
-                tag = j.optString("tag_name", "");
-                name = j.optString("name", tag);
-                JSONArray assets = j.optJSONArray("assets");
-                if (assets != null) {
-                    for (int i = 0; i < assets.length(); i++) {
-                        JSONObject a = assets.getJSONObject(i);
-                        if (a.optString("name", "").endsWith(".apk")) {
-                            String u = a.optString("browser_download_url", null);
-                            // Fix M: only ever download from GitHub's own
-                            // release-asset hosts, over HTTPS — never from
-                            // a URL some other host slipped into a response.
-                            if (u != null && isGithubAssetUrl(u)) {
-                                apkUrl = u;
-                                size = a.optLong("size", 0);
-                                break;
-                            }
-                        }
-                    }
-                }
-            } catch (Exception e) {
-                // offline / rate-limited: stay silent unless the user asked
-            }
-            final String fTag = tag, fUrl = apkUrl, fName = name;
-            final long fSize = size;
+            // offline / rate-limited: fetchLatest returns null and we
+            // stay silent unless the user asked manually.
+            ReleaseInfo rel = fetchLatest(act);
+            final String fTag = rel != null ? rel.tag : null;
+            final String fUrl = rel != null ? rel.url : null;
+            final String fName = rel != null ? rel.name : null;
+            final long fSize = rel != null ? rel.size : 0;
             act.runOnUiThread(() -> {
                 if (act.isFinishing()) return;
                 if (fTag == null || fTag.isEmpty()) {
@@ -120,7 +137,9 @@ public class AppUpdate {
         }).start();
     }
 
-    private static void showDialog(final Activity act, String name, final String url, long size) {
+    /** The "update available" prompt; also the notification tap target
+     *  (MainActivity re-opens it from the notification's extras). */
+    static void showDialog(final Activity act, String name, final String url, long size) {
         String sizeTxt = size > 0 ? act.getString(R.string.upd_size, size / 1048576.0) : "";
         new AlertDialog.Builder(act, R.style.FpnDialog)
                 .setTitle(R.string.upd_available_title)

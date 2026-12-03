@@ -65,6 +65,7 @@ public class FpnVpnService extends VpnService {
 
     /** Record + publish a tunnel-state transition. */
     void publishState(int s) {
+        int prevState = uiState;
         uiState = s;
         uiStateMs = System.currentTimeMillis();
         try {
@@ -74,6 +75,12 @@ public class FpnVpnService extends VpnService {
             android.service.quicksettings.TileService.requestListeningState(this,
                     new android.content.ComponentName(this, FpnTileService.class));
         } catch (Exception ignored) {}
+        // v4.9.0: a fresh tunnel is a natural moment for the silent
+        // update check — the control plane is known-reachable now.
+        // Throttled inside UpdateNotifier; failures stay silent.
+        if (s == ST_ON && prevState != ST_ON) {
+            UpdateNotifier.checkInBackground(this, true, null);
+        }
     }
 
     private ParcelFileDescriptor tun;

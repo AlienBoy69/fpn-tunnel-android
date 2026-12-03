@@ -26,6 +26,9 @@ import java.util.Locale;
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
+        // v4.9.0: alarms do not survive a reboot — re-arm the daily
+        // update check before anything else, whatever happens below.
+        UpdateNotifier.schedulePeriodic(ctx);
         boolean want = ctx.getSharedPreferences("fpn", Context.MODE_PRIVATE)
                 .getBoolean("wasConnected", false);
         boolean session = FpnSession.exists(ctx);

@@ -4,6 +4,26 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.9.0]
+
+### Added — proactive update notifications
+- The app now tells you when a new version is out, instead of only
+  mentioning it when you happen to open it. Silent background checks
+  run when the tunnel connects and roughly once a day; when a newer
+  release exists, a system notification (in your chosen language)
+  names the new version, and tapping it opens the familiar in-app
+  download-and-install prompt — the download still happens only on
+  your tap, and the downloaded APK is verified against the installed
+  app's signing certificate before installing, exactly as before.
+- One notification per version: dismissing it never re-posts it, and
+  only a still-newer release notifies again. Checks are silent on
+  failure, use a few KB, and the daily check rides the device's own
+  wakeups (inexact alarm) rather than waking it.
+- On Android 13+ the app asks once for the notification permission
+  it needs; declining is fine — the launch-time prompt inside the
+  app keeps surfacing new versions as it always has.
+- The manual "Check for updates" in Settings is unchanged.
+
 ## [4.8.1]
 
 ### Fixed — sign-in crash on Android 9 and older (API 25–28)

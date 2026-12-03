@@ -244,6 +244,9 @@
     <string name="upd_updated">Updated — restarting the app</string>
     <string name="upd_root_failed">Root install failed — using the normal installer</string>
     <string name="upd_install_failed">Install failed: %1$s</string>
+    <string name="upd_notif_channel">App updates</string>
+    <string name="upd_notif_title">FPN Tunnel — update available</string>
+    <string name="upd_notif_text">Version %1$s is ready — tap to download and install it.</string>
 
     <!-- Countries (order MUST match MainActivity.COUNTRIES codes) -->
     <string-array name="country_names">

@@ -284,7 +284,17 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(this, SettingsActivity.class)));
         ((TextView) findViewById(R.id.footerText)).setText(
                 getString(R.string.footer, AppUpdate.currentVersion(this)));
-        AppUpdate.check(this, false);
+        // v4.9.0: keep the daily background update check armed, and
+        // ask (once) for the notification permission the proactive
+        // update notification needs on API 33+.
+        UpdateNotifier.schedulePeriodic(this);
+        maybeRequestNotifPermission();
+        // Arriving from the update notification: re-open the existing
+        // download prompt for that release instead of running the
+        // plain launch check (which would stack a second dialog).
+        if (!showUpdateFromIntent(getIntent())) {
+            AppUpdate.check(this, false);
+        }
 
         // Cold start with a sealed session: if both the sealed and the
         // plain session exist (crash mid-toggle), keep only the sealed
@@ -494,6 +504,52 @@ public class MainActivity extends Activity {
                 .putLong("doctorSeenMtime", f.lastModified()).apply();
         doctorShown = true;
         Ui.doctorSheet(this, f, () -> doctorShown = false);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        showUpdateFromIntent(intent);
+    }
+
+    /**
+     * v4.9.0: when this launch came from the update notification,
+     * re-open AppUpdate's download prompt for the release the
+     * notification announced. Returns true when it did, so onCreate
+     * can skip the plain launch check. The extras are consumed so a
+     * later resume does not prompt twice.
+     */
+    private boolean showUpdateFromIntent(Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(UpdateNotifier.EXTRA_PROMPT, false)) {
+            return false;
+        }
+        String name = intent.getStringExtra(UpdateNotifier.EXTRA_NAME);
+        String url = intent.getStringExtra(UpdateNotifier.EXTRA_URL);
+        long size = intent.getLongExtra(UpdateNotifier.EXTRA_SIZE, 0);
+        intent.removeExtra(UpdateNotifier.EXTRA_PROMPT);
+        if (url == null) return false;
+        AppUpdate.showDialog(this, name != null ? name : "", url, size);
+        return true;
+    }
+
+    /**
+     * v4.9.0: POST_NOTIFICATIONS is a runtime permission on API 33+.
+     * Ask once, at app launch; if the user declines, nothing breaks —
+     * update checks keep running and the in-app launch prompt still
+     * surfaces new versions, only the notification stays silent.
+     */
+    private void maybeRequestNotifPermission() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return;
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        SharedPreferences p = getSharedPreferences("fpn_update", MODE_PRIVATE);
+        if (p.getBoolean("notifPermAsked", false)) return;
+        p.edit().putBoolean("notifPermAsked", true).apply();
+        try {
+            requestPermissions(
+                    new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 4901);
+        } catch (Exception ignored) {}
     }
 
     @Override

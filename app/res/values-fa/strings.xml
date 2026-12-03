@@ -243,6 +243,9 @@
     <string name="upd_updated">به‌روز شد — برنامه از نو باز می‌شود</string>
     <string name="upd_root_failed">نصب روتی ناموفق بود — از نصب‌کنندهٔ معمولی استفاده می‌شود</string>
     <string name="upd_install_failed">نصب ناموفق بود: %1$s</string>
+    <string name="upd_notif_channel">به‌روزرسانی‌های برنامه</string>
+    <string name="upd_notif_title">FPN Tunnel — نسخهٔ تازه آماده است</string>
+    <string name="upd_notif_text">نسخهٔ %1$s آماده است — برای دانلود و نصب بزنید.</string>
 
     <!-- Countries (order MUST match MainActivity.COUNTRIES codes) -->
     <string-array name="country_names">
