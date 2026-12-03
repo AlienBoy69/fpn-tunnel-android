@@ -346,7 +346,11 @@ public class FpnVpnService extends VpnService {
                 } catch (PackageManager.NameNotFoundException ignored) {}
             }
             flog("split-tunnel: " + disApplied + " apps outside VPN [" + disLog + "]");
-            try { b.setMetered(false); } catch (Exception ignored) {}
+            // setMetered is API 29+; guard by SDK level — a bare
+            // catch (Exception) cannot contain the NoSuchMethodError
+            // (an Error) thrown on API 25–28, which crashed tunnel
+            // setup there (same defect class as the FpnNet ALPN fix).
+            if (android.os.Build.VERSION.SDK_INT >= 29) b.setMetered(false);
             ParcelFileDescriptor fd = b.establish();
             if (fd == null) {
                 flog("establish() returned null");

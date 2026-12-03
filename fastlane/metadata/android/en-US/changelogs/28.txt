@@ -1,0 +1,1 @@
+Hotfix: signing in crashed the app on Android 9 and older (API 25–28). A TLS call that only exists on API 29+ was made during native sign-in (and the same defect in tunnel setup), and the error it raised could not be caught, so the app died instantly. Both calls are now gated on the API levels that provide them. No other changes.

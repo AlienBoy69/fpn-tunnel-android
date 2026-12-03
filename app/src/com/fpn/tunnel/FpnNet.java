@@ -335,8 +335,12 @@ public final class FpnNet {
             s.setSoTimeout(20_000);
             SSLParameters params = s.getSSLParameters();
             params.setServerNames(java.util.Collections.singletonList(new SNIHostName(host)));
-            try { params.setApplicationProtocols(new String[]{"http/1.1"}); }
-            catch (Exception ignored) { }
+            // ALPN selection is API 29+; on older APIs the platform default
+            // applies. Guard by SDK level like FpnEngine does — a bare
+            // catch (Exception) cannot contain the NoSuchMethodError
+            // (an Error) thrown pre-29, which crashed sign-in on API < 29.
+            if (android.os.Build.VERSION.SDK_INT >= 29)
+                params.setApplicationProtocols(new String[]{"http/1.1"});
             s.setSSLParameters(params);
             s.startHandshake();
             if (!verifyHostname(host, s.getSession()))

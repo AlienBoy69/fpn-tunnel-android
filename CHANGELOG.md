@@ -4,6 +4,22 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.8.1]
+
+### Fixed — sign-in crash on Android 9 and older (API 25–28)
+- Native sign-in crashed the moment it was attempted on API < 29:
+  the TLS setup in `FpnNet.request` called
+  `SSLParameters.setApplicationProtocols` (API 29+) wrapped only in
+  `catch (Exception)`, which cannot contain the `NoSuchMethodError`
+  (an `Error`) the call throws on older platforms — the process died
+  before any network traffic. The call is now gated on API 29+, the
+  same guard the engine's upstream TLS code already used.
+- The same defect was found in tunnel setup and fixed the same way:
+  `VpnService.Builder.setMetered` (also API 29+) in `FpnVpnService`
+  was likewise wrapped only in `catch (Exception)`; it is now gated
+  on API 29+. A full audit of the app for further post-minSdk calls
+  guarded only by `catch (Exception)` found no other instances.
+
 ## [4.8.0]
 
 ### Added — control-plane relay fallback (research N18)
