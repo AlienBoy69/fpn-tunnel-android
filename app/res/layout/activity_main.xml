@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 4.4.0: ONE fixed page — no ScrollView, by Majid's order. The
+<!-- 4.4.0: ONE fixed page — no ScrollView, by design. The
      status card carries layout_weight so it absorbs all slack; only
      connect essentials live here. Everything else is behind the gear
      (Settings). Verified to fit 1080x2280 in fa and en, all states. -->
@@ -92,8 +92,8 @@
             android:layout_weight="1" />
 
         <!-- hero: the Design 2 fox (OrbView) — it only ever moves
-             by gentle transforms of the same still, per Majid's
-             word; the fox itself never changes. -->
+             by gentle transforms of the same still, per the
+             design brief; the fox itself never changes. -->
         <com.fpn.tunnel.OrbView
             android:id="@+id/orbView"
             android:layout_width="190dp"

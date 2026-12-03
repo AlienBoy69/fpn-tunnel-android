@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.9.1]
+
+### Fixed — maintenance
+- The diagnostics report now points to the correct issue tracker
+  (github.com/AlienBoy69/fpn-tunnel-android/issues); it still carried
+  an outdated repository address.
+- Source comments cleaned up. No behaviour change.
+
 ## [4.9.0]
 
 ### Added — proactive update notifications

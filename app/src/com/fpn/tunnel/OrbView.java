@@ -249,7 +249,7 @@ public class OrbView extends View {
         // disc reached ~95% of its half-width at the CONNECTING pulse
         // peak — and past the bounds during the →ON flare — so the
         // still-visible gradient was clipped by the SQUARE view
-        // bounds and the halo read as a square (Majid's report on
+        // bounds and the halo read as a square (a user report on
         // 4.4.0). The glow is now fully transparent from 425 units
         // out, well inside every bound at any animation scale.
         haloPaint.setShader(new RadialGradient(cx, cy, r,
@@ -286,8 +286,8 @@ public class OrbView extends View {
         double dt = Math.min(0.1, (now - lastDrawMs) / 1000.0);
         lastDrawMs = now;
         double speedMul = state == STATE_ON ? 1.5 : state == STATE_CONNECTING ? 2.8 : 0.55;
-        // Breathing rate per state — SLOW everywhere, by Majid's
-        // word («فقط آهسته تکون بخوره»): periods ≈ 11 s OFF,
+        // Breathing rate per state — SLOW everywhere, per the
+        // design brief («فقط آهسته تکون بخوره»): periods ≈ 11 s OFF,
         // ≈ 6 s CONNECTING, ≈ 8 s ON.
         phaseBob += dt * 1.5 * (state == STATE_OFF ? 0.38
                 : state == STATE_CONNECTING ? 0.70 : 0.50);

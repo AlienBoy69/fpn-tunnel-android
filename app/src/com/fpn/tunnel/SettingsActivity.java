@@ -24,7 +24,7 @@ import java.net.URL;
 
 /**
  * Settings (4.4.0) — everything that is not a connect essential,
- * moved off the main page at Majid's order ("one page, no scroll;
+ * moved off the main page by design ("one page, no scroll;
  * the rest in Settings"): language, accounts, Doctor, How-it-works,
  * diagnostics, full usage, biometric lock, error reports, root mode,
  * updates. Secondary screens may scroll; this one does.

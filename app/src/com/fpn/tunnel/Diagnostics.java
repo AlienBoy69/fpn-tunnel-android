@@ -59,7 +59,7 @@ public final class Diagnostics {
         sb.append("Time: ").append(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US)
                 .format(new Date())).append("\n");
         sb.append(stateLine).append("\n");
-        sb.append("Report: https://github.com/msgornami/fpn-tunnel-android/issues\n");
+        sb.append("Report: https://github.com/AlienBoy69/fpn-tunnel-android/issues\n");
         File dir = ctx.getFilesDir();
         sb.append("\n--- service log (fpn_log.txt) ---\n");
         sb.append(tail(new File(dir, "fpn_log.txt"), 3000));
