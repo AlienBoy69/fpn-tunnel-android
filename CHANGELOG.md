@@ -4,6 +4,22 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.10.0]
+
+### Added — signed remote config (research S9)
+- The app now receives small data updates between releases: the
+  Iranian-app bypass defaults, the failover status codes, a scan
+  range for a future gateway scanner, and (empty for now) shared
+  relay endpoints. The config is fetched in the background from
+  this repository (GitHub Raw, jsDelivr mirror) and is applied
+  only when it carries a valid Ed25519 signature and a strictly
+  higher version than the one already applied — a bad or stale
+  mirror can never push wrong data. A fetch never delays or
+  blocks connecting, and the last good config is kept on disk.
+- Newly listed Iranian apps are added to your bypass list
+  automatically; an app you unchecked yourself is never
+  re-checked by an update of the same list.
+
 ## [4.9.1]
 
 ### Fixed — maintenance

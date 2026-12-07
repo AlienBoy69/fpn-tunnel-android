@@ -105,6 +105,17 @@ public final class SplitTunnel {
                 .putStringSet(PREF_KEY, new HashSet<>(set)).apply();
     }
 
+    /** Research S9/N17: union remote-config bypass defaults into
+     *  the user's stored set. Only ever ADDS — the caller
+     *  (RemoteConfig) computes the delta against the previously
+     *  applied remote list, so a package the user unchecks is
+     *  never re-added by a later refresh of the same list. */
+    static void addUserExcluded(Context c, Set<String> add) {
+        if (add == null || add.isEmpty()) return;
+        Set<String> cur = userExcluded(c);
+        if (cur.addAll(add)) setUserExcluded(c, cur);
+    }
+
     // ── picker sheet ─────────────────────────────────────────────
 
     private static final class Entry {

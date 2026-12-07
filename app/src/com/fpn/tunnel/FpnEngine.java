@@ -361,10 +361,14 @@ public class FpnEngine {
         // the Guardian pass fetch, both token-mint paths and the
         // server list, which all pass through here. A relay failure
         // never masks the original 451.
-        if (r.status == 451 && ControlRelay.configured()) {
+        // Research S9: the status set is now config-driven via
+        // RemoteConfig.failoverApplies — 451 is a hard floor there
+        // and the shipped config adds 406, the other code the mint
+        // paths below already treat as failover-worthy.
+        if (RemoteConfig.failoverApplies(r.status) && ControlRelay.configured()) {
             FpnNet.Resp rr = ControlRelay.relayed(upstreamFactory, logFile,
                     method, url.toString(), headers, body);
-            if (rr != null && rr.status != 451) {
+            if (rr != null && !RemoteConfig.failoverApplies(rr.status)) {
                 relayState = "rescued";
                 log("relay: rescued " + url.getHost() + " via configured relay");
                 return rr;

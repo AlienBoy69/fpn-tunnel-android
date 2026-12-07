@@ -19,6 +19,10 @@ public class FpnApp extends Application {
         // from prefs; the engine and sign-in flow hold no Context,
         // so bind the application context once, here.
         ControlRelay.bind(this);
+        // Research S9: the signed remote-config channel refreshes
+        // on its own background thread; it never blocks a connect.
+        RemoteConfig.bind(this);
+        RemoteConfig.startRefresher();
         ErrorReporter.installCrashHandler(this);
         ErrorReporter.flushAsync(this);
         // Pass resilience (DIAG-2026-11-16): keep a fresh Guardian

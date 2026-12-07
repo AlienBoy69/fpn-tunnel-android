@@ -96,6 +96,21 @@ public final class ControlRelay {
         catch (Exception e) { return "(bad relay url)"; }
     }
 
+    /** Research S9: shared relay endpoints carried by the signed
+     *  remote config, validated to the same bar as a user-supplied
+     *  URL. v1 SHIPS AN EMPTY LIST and relayed() does not consult
+     *  this yet: putting pooled credentials into traffic stays
+     *  gated on the N18 shared-pool bar (health-probe before
+     *  credentials, per-build authorization). The channel can
+     *  already carry the list; activation is a later, separate
+     *  decision. */
+    public static java.util.List<String> sharedEndpoints() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String u : RemoteConfig.relayEndpoints())
+            if (isUsableUrl(u)) out.add(u.trim());
+        return out;
+    }
+
     private static String withParam(String base, String param) {
         return base + (base.contains("?") ? "&" : "?") + param;
     }

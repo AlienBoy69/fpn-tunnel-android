@@ -1,0 +1,1 @@
+New: a signed remote-config channel. Small data updates (Iranian-app bypass defaults, failover codes, a future scanner range) now arrive between releases — applied only with a valid Ed25519 signature and a newer version, fetched in the background, never blocking a connect. Newly listed Iranian apps join your bypass list automatically; apps you unchecked stay unchecked.
