@@ -189,6 +189,17 @@
     <string name="btn_signin">ورود</string>
     <string name="google_note">ورود با گوگل فقط در صفحهٔ خود موزیلا ممکن است — اگر با گوگل ثبت‌نام کرده‌اید، از ورود وبی زیر استفاده کنید.</string>
     <string name="btn_web_signin">استفاده از صفحهٔ موزیلا (ورود وبی)</string>
+    <string name="btn_guest">ادامه به‌عنوان مهمان</string>
+    <string name="guest_note">حساب ندارید؟ حالت مهمان به‌رایگان از طریق Cloudflare WARP وصل می‌شود — بدون ثبت‌نام و بدون ایمیل. نزدیک‌ترین خروجی کلودفلر را می‌گیرید، پس انتخاب کشور ندارد. ورود با موزیلا در بالا، انتخاب کشور و خروجی‌های موزیلا را نگه می‌دارد.</string>
+    <string name="guest_acct">مهمان · Cloudflare WARP</string>
+    <string name="guest_tagline">حالت مهمان · Cloudflare WARP · بدون حساب، بدون انتخاب کشور</string>
+    <string name="guest_connected_masque">مهمان · کلودفلر (MASQUE)</string>
+    <string name="guest_connected_wg">مهمان · کلودفلر (WireGuard)</string>
+    <string name="guest_failed">اتصال مهمان ناموفق بود — شبکه را بررسی کنید و دوباره تلاش کنید.</string>
+    <string name="guest_sheet_title">حالت مهمان</string>
+    <string name="guest_switch_mozilla">ورود با موزیلا</string>
+    <string name="guest_reset_id">بازنشانی هویت مهمان</string>
+    <string name="guest_reset_done">هویت مهمان بازنشانی شد — در اتصال بعدی هویت تازه‌ای ساخته می‌شود.</string>
     <string name="btn_back">بازگشت</string>
     <string name="code_totp">کد ۶ رقمی برنامهٔ احراز هویت را وارد کنید:</string>
     <string name="code_email">کد ۶ رقمی ایمیل‌شده را وارد کنید:</string>

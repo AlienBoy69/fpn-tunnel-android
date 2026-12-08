@@ -25,3 +25,6 @@ doctor_report.txt
 smart1.done
 app/reporting.properties
 app/assets/reporting.properties
+
+# Guest-mode third-party artifacts (see prepare-guest.sh)
+third-part/

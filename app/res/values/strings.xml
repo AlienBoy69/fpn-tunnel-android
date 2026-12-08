@@ -212,6 +212,19 @@
     <string name="msg_resend_failed">Resend failed: %1$s</string>
     <string name="msg_save_failed">Signed in, but saving the session failed: %1$s</string>
 
+    <!-- Guest mode (N19) -->
+    <string name="btn_guest">Continue as guest</string>
+    <string name="guest_note">No account? Guest mode connects free through Cloudflare WARP — no sign-up, no email. You get the nearest Cloudflare exit, so there is no country choice. Mozilla sign-in above keeps the country picker and Mozilla exits.</string>
+    <string name="guest_acct">Guest · Cloudflare WARP</string>
+    <string name="guest_tagline">Guest mode · Cloudflare WARP · no account, no country choice</string>
+    <string name="guest_connected_masque">Guest · Cloudflare (MASQUE)</string>
+    <string name="guest_connected_wg">Guest · Cloudflare (WireGuard)</string>
+    <string name="guest_failed">Guest connection failed — check the network and try again.</string>
+    <string name="guest_sheet_title">Guest mode</string>
+    <string name="guest_switch_mozilla">Sign in with Mozilla instead</string>
+    <string name="guest_reset_id">Reset guest identity</string>
+    <string name="guest_reset_done">Guest identity reset — a fresh one is created on the next connect.</string>
+
     <!-- How it works -->
     <string name="how_title">How it works</string>
     <string name="how_caption">Your traffic travels in an encrypted MASQUE tunnel through a Mozilla server in the country you choose — your real IP and location stay hidden, and banking or sensitive apps connect directly.</string>

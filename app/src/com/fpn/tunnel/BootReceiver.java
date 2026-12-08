@@ -31,7 +31,7 @@ public class BootReceiver extends BroadcastReceiver {
         UpdateNotifier.schedulePeriodic(ctx);
         boolean want = ctx.getSharedPreferences("fpn", Context.MODE_PRIVATE)
                 .getBoolean("wasConnected", false);
-        boolean session = FpnSession.exists(ctx);
+        boolean session = FpnSession.exists(ctx) || GuestMode.isGuest(ctx);
         boolean locked = ctx.getSharedPreferences("fpn", Context.MODE_PRIVATE)
                 .getBoolean("biolock", false);
         log(ctx, "boot: wasConnected=" + want + " session=" + session + " biolock=" + locked);

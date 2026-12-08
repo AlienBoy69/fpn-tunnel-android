@@ -3,7 +3,7 @@
 
 **Use the Mozilla VPN / Firefox Private Network subscription you already paid for — on any Android phone, from anywhere, including networks that filter it.**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-green.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/AlienBoy69/fpn-tunnel-android)](https://github.com/AlienBoy69/fpn-tunnel-android/releases)
 [![Android](https://img.shields.io/badge/Android-7.1%2B-blue.svg)](#requirements)
 [![GitHub stars](https://img.shields.io/github/stars/AlienBoy69/fpn-tunnel-android?style=social)](https://github.com/AlienBoy69/fpn-tunnel-android/stargazers)
@@ -40,6 +40,24 @@ filtered and unreliable DNS, gateways that fail in ways simple probes
 can't see, and long routes to overseas exits. That is why connecting is
 built around **real connection health checks**, not guesswork — see
 Smart Connect below.
+
+## What's new in 4.11.0
+
+- 👤 **Guest mode — no account needed.** "Continue as guest" on the
+  sign-in screen connects through **Cloudflare WARP** (free) with no
+  sign-up and no email: the app registers an anonymous WARP device
+  on-device (fresh keypair, no identity sent) and tunnels through
+  **WARP over MASQUE** (via the bundled [Aether](https://github.com/CluvexStudio/Aether)
+  engine), falling back automatically to **WARP over WireGuard**; the
+  active transport shows on the main screen. Guest exits are the
+  nearest Cloudflare location — the country picker and Mozilla exits
+  still belong to the signed-in mode, which is unchanged. Guest
+  endpoints ride the signed remote-config channel, so they can rotate
+  without an app update.
+- ⚖️ **Licence: AGPL-3.0.** The app is now licensed under the GNU
+  Affero General Public License v3.0 (it was MIT up to 4.10.0) — the
+  change comes with the AGPL-licensed Aether component; see
+  [NOTICE](NOTICE) for all third-party attributions.
 
 ## What's new in 4.9.0
 
@@ -81,6 +99,7 @@ Smart Connect below.
 | | |
 |---|---|
 | 📦 **One APK, nothing else** | The proxy engine is an original Java implementation inside the app |
+| 👤 **Guest mode** | No account? Connect free through Cloudflare WARP (MASQUE, WireGuard fallback) — anonymous on-device registration, no email, no sign-up |
 | 🌍 **Whole-phone tunnel** | Every app uses the VPN slot, not just a browser |
 | 🗺️ **33-country picker + Auto** | Switch exit country live; Auto races real health dials |
 | 🔀 **Split tunneling — "Apps outside the VPN"** | You pick exactly which apps stay on the direct connection; no built-in exceptions |
@@ -95,7 +114,8 @@ Smart Connect below.
 ## Requirements
 
 - A **Firefox account with an active FPN / Mozilla VPN subscription**
-  (the app cannot create one for you).
+  (the app cannot create one for you) — or use **guest mode**, which
+  needs no account at all.
 - **Android 7.1 (API 25) or newer.**
 
 ## Download & install
@@ -208,7 +228,8 @@ Point `ANDROID_TOOLCHAIN` at a directory containing `sdk/` and `jdk/`
 (see the top of `build.sh`), then:
 
 ```sh
-./build.sh   # downloads the hev AAR + the Mozilla root bundle, signs locally
+./prepare-guest.sh   # one-time: fetch + sha256-verify the guest-mode artifacts into third-part/
+./build.sh           # signs locally with the key in keys/
 ```
 
 The signing key is generated locally on first run (`keys/`, gitignored).
@@ -256,6 +277,16 @@ open-source [foxhole](https://github.com/DierCodes/foxhole) project
 (MIT), and the TUN forwarder is
 [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) (MIT).
 
+Guest mode (v4.11.0+) bundles two further components — see
+[NOTICE](NOTICE) for the full attributions:
+
+- [Aether](https://github.com/CluvexStudio/Aether) (AGPL-3.0) — the
+  WARP-over-MASQUE guest transport, run unmodified as a child process.
+- The [WireGuard Android tunnel library](https://github.com/WireGuard/wireguard-android)
+  (Apache-2.0) — the WARP-over-WireGuard guest transport.
+
 ## License
 
-MIT — see [LICENSE](LICENSE).
+GNU Affero General Public License v3.0 — see [LICENSE](LICENSE) and
+[NOTICE](NOTICE). (Releases up to v4.10.0 were MIT; the licence changed
+in v4.11.0 when the AGPL-licensed Aether component joined the app.)

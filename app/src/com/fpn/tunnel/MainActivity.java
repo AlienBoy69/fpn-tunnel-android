@@ -56,6 +56,15 @@ public class MainActivity extends Activity {
     private volatile String exitLoc = null;
     private boolean polling = false;
     private TextView faHint;
+    // Guest mode (N19): the country spinner is kept as a field so it
+    // can be hidden (guest exits are nearest-Cloudflare, no choice),
+    // plus the guest exit line state (transport label + exit IP/loc
+    // fetched through the Aether SOCKS proxy in MASQUE mode).
+    private android.widget.Spinner countrySpin;
+    private volatile String guestLine = null;
+    private volatile String guestExitIp = null;
+    private volatile String guestExitLoc = null;
+    private volatile boolean guestExitBusy = false;
     // 4.4.0: localized country names (aligned with COUNTRIES codes),
     // the language this instance was created in (a Settings switch
     // recreates us on return), and the last rendered service state
@@ -122,6 +131,10 @@ public class MainActivity extends Activity {
     private void refreshAccount() {
         if (BiometricLock.isSealed(this)) {
             acctBtn.setText(R.string.acct_locked);
+            return;
+        }
+        if (GuestMode.isGuest(this)) {
+            acctBtn.setText(R.string.guest_acct);
             return;
         }
         String email = FpnSession.email(this);
@@ -197,9 +210,46 @@ public class MainActivity extends Activity {
             si.putExtra("switch_account", true);
             startActivityForResult(si, 2);
         });
+        s.action(getString(R.string.btn_guest), 1, v -> {
+            s.dismiss();
+            GuestMode.setGuest(this);
+            if (FpnVpnService.uiState() != FpnVpnService.ST_OFF)
+                startService(new Intent(this, FpnVpnService.class).setAction("stop"));
+            refreshAccount();
+            renderServiceState();
+        });
         s.action(getString(R.string.remove_dots), 2, v -> {
             s.dismiss();
             openRemoveAccount(accs);
+        });
+        s.action(getString(R.string.btn_close), 0, v -> s.dismiss());
+        s.show();
+    }
+
+    /** Guest-mode account sheet: what guest mode is, the way back to
+     *  Mozilla sign-in, and a guest-identity reset. */
+    private void openGuestSheet() {
+        Ui.Sheet s = Ui.sheet(this, R.string.guest_sheet_title);
+        TextView msg = new TextView(this);
+        msg.setText(R.string.guest_note);
+        msg.setTextColor(Ui.MID);
+        msg.setTextSize(14.5f);
+        msg.setLineSpacing(0, 1.25f);
+        s.body.addView(msg);
+        s.action(getString(R.string.guest_switch_mozilla), 1, v -> {
+            s.dismiss();
+            GuestMode.setMozilla(this);
+            if (FpnVpnService.uiState() != FpnVpnService.ST_OFF)
+                startService(new Intent(this, FpnVpnService.class).setAction("stop"));
+            refreshAccount();
+            renderServiceState();
+            if (!FpnSession.exists(this)) openAccounts();
+        });
+        s.action(getString(R.string.guest_reset_id), 0, v -> {
+            s.dismiss();
+            WarpRegister.reset(this);
+            android.widget.Toast.makeText(this, R.string.guest_reset_done,
+                    android.widget.Toast.LENGTH_LONG).show();
         });
         s.action(getString(R.string.btn_close), 0, v -> s.dismiss());
         s.show();
@@ -303,6 +353,7 @@ public class MainActivity extends Activity {
 
         acctBtn.setOnClickListener(v -> {
             if (BiometricLock.isSealed(this)) { unlockThen(() -> refreshAccount()); return; }
+            if (GuestMode.isGuest(this)) { openGuestSheet(); return; }
             openAccounts();
         });
         refreshAccount();
@@ -338,7 +389,8 @@ public class MainActivity extends Activity {
         // Only from a genuinely OFF service: if the tunnel is already
         // up (or starting), a redundant start would bounce it.
         if (savedInstanceState == null) {
-            if (!FpnSession.exists(this) && !BiometricLock.isSealed(this)) {
+            if (!FpnSession.exists(this) && !BiometricLock.isSealed(this)
+                    && !GuestMode.isGuest(this)) {
                 Intent si = new Intent(this, SignInActivity.class);
                 startActivityForResult(si, 2);
             } else if (prefs.getBoolean("wasConnected", false)
@@ -346,7 +398,8 @@ public class MainActivity extends Activity {
                 ui.postDelayed(this::attemptConnect, 800);
             }
         }
-        Spinner spin = findViewById(R.id.countrySpinner);
+        countrySpin = findViewById(R.id.countrySpinner);
+        Spinner spin = countrySpin;
         List<String> names = new ArrayList<>();
         final List<String> codes = new ArrayList<>();
         names.add(getString(R.string.auto_fastest));
@@ -387,6 +440,9 @@ public class MainActivity extends Activity {
      */
     private void renderServiceState() {
         int s = FpnVpnService.uiState();
+        // Guest mode has no country choice (nearest Cloudflare exit).
+        if (countrySpin != null)
+            countrySpin.setVisibility(GuestMode.isGuest(this) ? View.GONE : View.VISIBLE);
         // A subtle fade on real transitions only — this runs on every
         // poll tick, and steady states must never flicker.
         if (lastState != -1 && lastState != s) {
@@ -407,7 +463,8 @@ public class MainActivity extends Activity {
                 statusText.setText(R.string.status_connected);
                 connectBtn.setText(R.string.btn_disconnect);
                 if (orb != null) orb.setState(OrbView.STATE_ON);
-                exitInfo.setText(R.string.exit_checking);
+                if (GuestMode.isGuest(this) && guestLine != null) exitInfo.setText(guestLine);
+                else exitInfo.setText(R.string.exit_checking);
             }
         } else if (s == FpnVpnService.ST_CONNECTING) {
             connected = false; connecting = true;
@@ -418,13 +475,19 @@ public class MainActivity extends Activity {
             connected = false; connecting = false; connectedSince = 0;
             setStateUi(false, false, null, -1);
             if (wasConnecting && !connectFailed) {
-                // The service fell back to OFF out of a connect attempt:
-                // it already queued its own automatic diagnosis.
                 connectFailed = true;
-                statusText.setText(R.string.status_failed_diagnosing);
-                final long before = doctorReportFile().exists()
-                        ? doctorReportFile().lastModified() : 0;
-                waitForDoctorReport(before);
+                if (GuestMode.isGuest(this)) {
+                    // No Doctor for guest failures — its diagnoses are
+                    // all Mozilla-engine specific.
+                    statusText.setText(R.string.guest_failed);
+                } else {
+                    // The service fell back to OFF out of a connect attempt:
+                    // it already queued its own automatic diagnosis.
+                    statusText.setText(R.string.status_failed_diagnosing);
+                    final long before = doctorReportFile().exists()
+                            ? doctorReportFile().lastModified() : 0;
+                    waitForDoctorReport(before);
+                }
             }
         }
         updateUsageUi();
@@ -443,6 +506,14 @@ public class MainActivity extends Activity {
         if (connected || connecting) return;
         if (BiometricLock.isSealed(this)) {
             unlockThen(this::attemptConnect);
+            return;
+        }
+        // Guest mode: no session, no Guardian — the service branches
+        // on GuestMode and brings the WARP transports up itself.
+        if (GuestMode.isGuest(this)) {
+            Intent prep = VpnService.prepare(this);
+            if (prep != null) startActivityForResult(prep, 1);
+            else GuestMode.connect(this);
             return;
         }
         if (!FpnSession.exists(this)) {
@@ -616,6 +687,10 @@ public class MainActivity extends Activity {
         // otherwise it shows plan + today's total for the ACTIVE
         // account (Fix Q counters, unchanged).
         if (FpnVpnService.uiState() == FpnVpnService.ST_ON) return;
+        if (GuestMode.isGuest(this)) {
+            exitInfo.setText(R.string.guest_tagline);
+            return;
+        }
         SharedPreferences p = getSharedPreferences("fpn", MODE_PRIVATE);
         String today = FpnVpnService.todayKey();
         long tUp = today.equals(p.getString(FpnSession.usageKey(this, "usageDate"), ""))
@@ -633,6 +708,27 @@ public class MainActivity extends Activity {
         // so tile/boot/Doctor/watchdog transitions are reflected even
         // if the data fetch below is slow or fails outright.
         ui.post(this::renderServiceState);
+        // Guest mode: no engine status API exists — the exit line is
+        // the transport label, plus the exit IP/loc fetched through
+        // the Aether SOCKS proxy in MASQUE mode (in WireGuard mode the
+        // app is excluded from its own tunnel, so a self-fetch would
+        // show the real IP; label only there).
+        if (GuestMode.isGuest(this)) {
+            int gs = FpnVpnService.uiState();
+            if (gs == FpnVpnService.ST_ON) {
+                guestLine = buildGuestLine();
+                final String line = guestLine;
+                ui.post(() -> {
+                    if (FpnVpnService.uiState() == FpnVpnService.ST_ON)
+                        exitInfo.setText(line);
+                });
+                if ("masque".equals(GuestMode.transport(this))
+                        && guestExitIp == null && !guestExitBusy) fetchGuestExit();
+            } else if (gs == FpnVpnService.ST_OFF) {
+                guestExitIp = null; guestExitLoc = null; guestLine = null;
+            }
+            return;
+        }
         if (FpnVpnService.uiState() != FpnVpnService.ST_ON) {
             if (FpnVpnService.uiState() == FpnVpnService.ST_OFF) {
                 connCountry = null; exitIp = null; exitLoc = null;
@@ -720,6 +816,36 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Guest exit line: chosen transport, plus exit IP/loc when known. */
+    private String buildGuestLine() {
+        String base = getString("masque".equals(GuestMode.transport(this))
+                ? R.string.guest_connected_masque : R.string.guest_connected_wg);
+        if (guestExitIp != null) {
+            base += " · " + guestExitIp;
+            if (guestExitLoc != null) base += " (" + guestExitLoc + ")";
+        }
+        return base;
+    }
+
+    /** Guest MASQUE exit IP/loc, asked through Aether's SOCKS proxy. */
+    private void fetchGuestExit() {
+        guestExitBusy = true;
+        new Thread(() -> {
+            try {
+                String trace = AetherProcess.fetchTrace();
+                if (trace != null) {
+                    for (String line : trace.split("\n")) {
+                        if (line.startsWith("ip=")) guestExitIp = line.substring(3).trim();
+                        if (line.startsWith("loc=")) guestExitLoc = line.substring(4).trim();
+                    }
+                    if (guestExitIp != null) guestLine = buildGuestLine();
+                }
+            } finally {
+                guestExitBusy = false;
+            }
+        }).start();
+    }
+
     private JSONObject fetchStatus() {
         try {
             HttpURLConnection c = (HttpURLConnection) new URL(
@@ -775,7 +901,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == 1 && resultCode == RESULT_OK) startTunnel();
+        if (requestCode == 1 && resultCode == RESULT_OK) {
+            if (GuestMode.isGuest(this)) GuestMode.connect(this);
+            else startTunnel();
+        }
         if (requestCode == 2) {
             refreshAccount();
             // Fix E/H: a completed sign-in connects immediately —

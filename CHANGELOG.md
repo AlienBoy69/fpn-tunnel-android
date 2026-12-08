@@ -4,6 +4,34 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.11.0]
+
+### Added — guest mode (research N19 + N19b)
+- "Continue as guest" on the sign-in screen: no account, no email,
+  no Firefox sign-in. The app registers an anonymous Cloudflare
+  WARP device on-device — a fresh X25519 keypair and one sign-up
+  request that carries no identity — and stores the resulting free
+  WARP account only on the phone.
+- Two guest transports, chosen automatically with the active one
+  shown on the main screen: WARP over MASQUE (HTTP/3) via the
+  bundled Aether engine, preferred; WARP over WireGuard as the
+  fallback. Guest exits are the nearest Cloudflare location —
+  there is no country picker in guest mode; the signed-in Mozilla
+  mode (countries, accounts, split tunneling) is unchanged, and
+  guest state is kept fully separate from the Firefox accounts.
+- Guest endpoints (registration hosts, WireGuard endpoint and
+  ports, MASQUE host) ride the signed remote-config channel
+  (config v2) and can rotate without an app update; the bundled
+  defaults are the values verified in research.
+- The APK grows by roughly the size of the bundled Aether engine
+  (~19 MB arm64 / ~13.5 MB armv7): MASQUE needs a real HTTP/3
+  stack, and that is its honest weight.
+
+### Changed — licence
+- The project is now licensed under the GNU Affero General Public
+  License v3.0 (was MIT), following the AGPL-licensed Aether
+  component. See LICENSE and NOTICE.
+
 ## [4.10.0]
 
 ### Added — signed remote config (research S9)

@@ -55,5 +55,17 @@
                 <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
+        <!-- Guest v1 (N19): the WireGuard library's own VpnService.
+             Our manual build does no manifest merging, so the service
+             the library's AAR declares is repeated here verbatim;
+             GoBackend drives it. Alternative profile to FpnVpnService,
+             never simultaneous. -->
+        <service android:name="com.wireguard.android.backend.GoBackend$VpnService"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

@@ -12,6 +12,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -355,5 +356,63 @@ public final class RemoteConfig {
         for (int i = 0; i < arr.length(); i++)
             if (arr.optInt(i, -1) == status) return true;
         return false;
+    }
+
+    // ── guest mode (N19, config v2) ──────────────────────────────
+    // The guest section is optional: with no config (or a v1 config)
+    // the bundled defaults below apply, which are exactly the values
+    // the 2026-12-08 lab proved. Rotation = sign a new config.
+
+    public static final List<String> DEFAULT_REG_HOSTS =
+            Arrays.asList("api.devices.cloudflare.com", "api.cloudflareclient.com");
+    public static final String DEFAULT_WG_HOST = "engage.cloudflareclient.com";
+    public static final int DEFAULT_WG_PORT = 2408;
+    public static final String DEFAULT_MASQUE_HOST = "consumer-masque.cloudflareclient.com";
+
+    private static JSONObject guestSection() {
+        JSONObject cfg = load();
+        return cfg == null ? null : cfg.optJSONObject("guest");
+    }
+
+    /** WARP registration hosts, primary first. */
+    public static List<String> guestRegHosts() {
+        JSONObject g = guestSection();
+        if (g == null) return DEFAULT_REG_HOSTS;
+        JSONArray arr = g.optJSONArray("regHosts");
+        if (arr == null || arr.length() == 0) return DEFAULT_REG_HOSTS;
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < arr.length(); i++) {
+            String s = arr.optString(i, "").trim();
+            if (!s.isEmpty()) out.add(s);
+        }
+        return out.isEmpty() ? DEFAULT_REG_HOSTS : out;
+    }
+
+    /** WARP WireGuard endpoint host. */
+    public static String guestWgHost() {
+        JSONObject g = guestSection();
+        if (g == null) return DEFAULT_WG_HOST;
+        String s = g.optString("wgHost", "").trim();
+        return s.isEmpty() ? DEFAULT_WG_HOST : s;
+    }
+
+    /** WARP WireGuard endpoint port (first of the config's list). */
+    public static int guestWgPort() {
+        JSONObject g = guestSection();
+        if (g == null) return DEFAULT_WG_PORT;
+        JSONArray arr = g.optJSONArray("wgPorts");
+        if (arr == null || arr.length() == 0) return DEFAULT_WG_PORT;
+        int p = arr.optInt(0, DEFAULT_WG_PORT);
+        return (p > 0 && p < 65536) ? p : DEFAULT_WG_PORT;
+    }
+
+    /** MASQUE gateway host (informational — Aether keeps its own
+     *  provisioned gateway list; this documents the expected host and
+     *  reserves the rotation point). */
+    public static String guestMasqueHost() {
+        JSONObject g = guestSection();
+        if (g == null) return DEFAULT_MASQUE_HOST;
+        String s = g.optString("masqueHost", "").trim();
+        return s.isEmpty() ? DEFAULT_MASQUE_HOST : s;
     }
 }

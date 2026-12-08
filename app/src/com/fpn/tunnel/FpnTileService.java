@@ -32,7 +32,7 @@ public class FpnTileService extends TileService {
             if (up) {
                 startService(new Intent(this, FpnVpnService.class).setAction("stop"));
                 setTileState(false);
-            } else if (!FpnSession.exists(this)) {
+            } else if (!FpnSession.exists(this) && !GuestMode.isGuest(this)) {
                 openApp();
             } else if (android.net.VpnService.prepare(this) != null) {
                 openApp(); // consent must be granted in the UI

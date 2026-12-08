@@ -1,0 +1,61 @@
+FPN Tunnel for Android
+Copyright (c) 2026 AlienBoy69
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU Affero General Public License as published
+by the Free Software Foundation, version 3 (see LICENSE).
+
+Third-party components
+======================
+
+Aether (guest mode, MASQUE transport)
+-------------------------------------
+The guest-mode MASQUE transport runs the standalone "aether" executable
+from the Aether project, bundled UNMODIFIED in this app's native
+libraries (as libaether.so) and executed as a child process.
+
+  Aether v2.4.0 — https://github.com/CluvexStudio/Aether
+  Copyright (c) Cluvex Studio and the Aether contributors
+  License: GNU Affero General Public License v3.0 (AGPL-3.0-only)
+
+The corresponding source for the bundled binary is the upstream
+repository at the v2.4.0 tag; the upstream release tarballs
+(aether-android-arm64.tar.gz / aether-android-armv7.tar.gz, whose
+sha256 checksums are pinned in prepare-guest.sh) also carry Aether's
+own licence text and its full third-party notices under LICENSES/.
+FPN Tunnel is licensed under the AGPL-3.0 as a whole, so the complete
+corresponding source of the app itself is this repository.
+
+WireGuard Android tunnel library (guest mode, WireGuard transport)
+------------------------------------------------------------------
+  com.wireguard.android:tunnel 1.0.20230706
+  Copyright (c) 2017-2023 WireGuard LLC. All Rights Reserved.
+  License: Apache License 2.0
+  https://github.com/WireGuard/wireguard-android
+
+The WireGuard Go userspace implementation (wireguard-go / gVisor
+netstack) bundled in that library is MIT-licensed; see the library
+source for its notices. "WireGuard" is a registered trademark of
+Jason A. Donenfeld.
+
+hev-socks5-tunnel (TUN forwarder, both modes)
+---------------------------------------------
+  Copyright (c) heiher and contributors
+  License: MIT
+  https://github.com/heiher/hev-socks5-tunnel
+
+foxhole (protocol reference)
+----------------------------
+The FPN/MASQUE protocol behaviour of the Mozilla engine was informed by
+the open-source foxhole project.
+  Copyright (c) DierCodes and contributors
+  License: MIT
+  https://github.com/DierCodes/foxhole
+
+androidx.collection.ArraySet (compatibility shim)
+-------------------------------------------------
+app/src/androidx/collection/ArraySet.java is a minimal drop-in written
+for this project (a java.util.HashSet subclass honouring the Set
+contract) for the single call site in the WireGuard library that links
+against that class. It is not Google's implementation and is covered by
+this project's licence.

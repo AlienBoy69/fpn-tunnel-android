@@ -20,6 +20,8 @@ SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$TC/sdk}}"
 BT="$SDK/build-tools/${BUILD_TOOLS_VERSION:-34.0.0}"
 AJ="$SDK/platforms/${PLATFORM_VERSION:-android-34}/android.jar"
 HEV="${HEV_DIR:-$ROOT/third-part/hev-flat}"
+WG="${WG_DIR:-$ROOT/third-part/wg-flat}"
+AETHER="${AETHER_DIR:-$ROOT/third-part/aether-flat}"
 if [ -d "$TC/jdk" ] && [ -z "${JAVA_HOME:-}" ]; then
   export JAVA_HOME="$TC/jdk"
 fi
@@ -59,20 +61,34 @@ for f in "$HEV/classes.jar" "$HEV/jni/arm64-v8a/libhev-socks5-tunnel.so" "$HEV/j
 done
 cp "$HEV/jni/arm64-v8a/libhev-socks5-tunnel.so" build/native/lib/arm64-v8a/
 cp "$HEV/jni/armeabi-v7a/libhev-socks5-tunnel.so" build/native/lib/armeabi-v7a/
+# Guest-mode artifacts (N19/N19b), staged by prepare-guest.sh with pinned
+# sha256 verification: the WireGuard tunnel library (classes.jar + the
+# three .so per ABI) and the Aether standalone executables, shipped as
+# libaether.so so they land executable in nativeLibraryDir.
+for f in "$WG/classes.jar" \
+         "$WG/jni/arm64-v8a/libwg-go.so" "$WG/jni/arm64-v8a/libwg.so" "$WG/jni/arm64-v8a/libwg-quick.so" \
+         "$WG/jni/armeabi-v7a/libwg-go.so" "$WG/jni/armeabi-v7a/libwg.so" "$WG/jni/armeabi-v7a/libwg-quick.so" \
+         "$AETHER/aether-arm64" "$AETHER/aether-armv7"; do
+  [ -f "$f" ] || { echo "FATAL: $f missing — run prepare-guest.sh first (WG_DIR=$WG AETHER_DIR=$AETHER)"; exit 1; }
+done
+cp "$WG/jni/arm64-v8a/"libwg*.so build/native/lib/arm64-v8a/
+cp "$WG/jni/armeabi-v7a/"libwg*.so build/native/lib/armeabi-v7a/
+cp "$AETHER/aether-arm64" build/native/lib/arm64-v8a/libaether.so
+cp "$AETHER/aether-armv7" build/native/lib/armeabi-v7a/libaether.so
 # 1) resources + manifest
 "$BT/aapt2" compile --dir app/res -o build/res.zip
 "$BT/aapt2" link -o build/out/app-unsigned.apk -I "$AJ" \
   --manifest app/AndroidManifest.xml -R build/res.zip -A app/assets \
-  --version-code 31 --version-name 4.10.0 \
+  --version-code 32 --version-name 4.11.0 \
   --min-sdk-version 25 --target-sdk-version 34 \
   --java build/gen --auto-add-overlay
-# 2) compile (app + hev classes.jar as lib + generated R)
+# 2) compile (app + hev/wireguard classes.jar as libs + generated R)
 find app/src -name '*.java' > build/sources.txt
 find build/gen -name 'R.java' >> build/sources.txt
-javac -encoding UTF-8 -cp "$AJ:$HEV/classes.jar" -d build/classes @build/sources.txt
-# 3) dex (app classes + hev TProxyService classes)
+javac -encoding UTF-8 -cp "$AJ:$HEV/classes.jar:$WG/classes.jar" -d build/classes @build/sources.txt
+# 3) dex (app classes + hev TProxyService + wireguard library classes)
 rm -rf build/dex && mkdir -p build/dex
-"$BT/d8" --lib "$AJ" --output build/dex $(find build/classes -name '*.class') "$HEV/classes.jar"
+"$BT/d8" --lib "$AJ" --output build/dex $(find build/classes -name '*.class') "$HEV/classes.jar" "$WG/classes.jar"
 # 4) pack dex + native lib, align, sign
 cp build/out/app-unsigned.apk build/out/app-tmp.apk
 (cd build/dex && zip -q -X ../out/app-tmp.apk classes.dex)

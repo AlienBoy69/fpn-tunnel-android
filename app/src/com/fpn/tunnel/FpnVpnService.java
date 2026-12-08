@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
@@ -83,7 +84,29 @@ public class FpnVpnService extends VpnService {
         }
     }
 
+    /**
+     * Static twin of publishState for state owners outside this service
+     * instance — the guest WireGuard backend (GuestWg) reports an
+     * external teardown (system revoke) through here so the UI, the
+     * prefs mirror and the tile all agree the tunnel is off.
+     */
+    public static void noteExternalState(Context ctx, int s) {
+        uiState = s;
+        uiStateMs = System.currentTimeMillis();
+        try {
+            ctx.getSharedPreferences("fpn", Context.MODE_PRIVATE).edit()
+                    .putInt("vpnState", s).putLong("vpnStateMs", uiStateMs).apply();
+            ctx.sendBroadcast(new Intent(ACTION_STATE).setPackage(ctx.getPackageName()));
+            android.service.quicksettings.TileService.requestListeningState(ctx,
+                    new android.content.ComponentName(ctx, FpnTileService.class));
+        } catch (Exception ignored) {}
+    }
+
     private ParcelFileDescriptor tun;
+    /** Guest mode only: true while the MASQUE profile (hev TUN +
+     *  Aether child process) is the live guest transport; false means
+     *  the WireGuard fallback (GuestWg) owns the VPN slot. */
+    private volatile boolean guestMasque;
     private FpnEngine engine;
     private volatile boolean watchdogOn;
     private volatile boolean rebuilding;
@@ -301,6 +324,13 @@ public class FpnVpnService extends VpnService {
         try {
             lastEstablishNull = false;
             tunnelOff();
+            // Guest mode (N19): a wholly separate branch — no engine,
+            // no Guardian/FxA, no session. Self-contained: publishes
+            // its own final state and never throws.
+            if (GuestMode.isGuest(this)) {
+                guestTunnelOn();
+                return;
+            }
             if (engine == null) {
                 engine = newEngine();
                 try {
@@ -370,7 +400,7 @@ public class FpnVpnService extends VpnService {
             flog("establish OK fd=" + fd.getFd());
             File cfg = new File(getFilesDir(), "tunnel.yml");
             try (FileOutputStream o = new FileOutputStream(cfg)) {
-                o.write(tunnelConfig().getBytes());
+                o.write(tunnelConfig(11080).getBytes());
             }
             boolean started = TProxyService.TProxyStartService(cfg.getAbsolutePath(), fd.getFd());
             flog("TProxyStartService=" + started);
@@ -407,10 +437,105 @@ public class FpnVpnService extends VpnService {
         }
     }
 
+    /**
+     * Guest-mode connect (N19/N19b), called from tunnelOn with the
+     * Mozilla engine path fully skipped. Transport selection is
+     * automatic: MASQUE via the Aether child process first (this
+     * service's hev TUN forwards into Aether's SOCKS port, the same
+     * plumbing the Mozilla profile uses with its engine); on any
+     * failure, WireGuard via GuestWg (GoBackend's own TUN) while this
+     * service stays alive as the state owner + watchdog. The chosen
+     * transport is recorded in GuestMode for the UI. Never throws.
+     */
+    private void guestTunnelOn() {
+        flog("guest: connect — MASQUE (Aether) first, WireGuard fallback");
+        // ── v2: WARP over MASQUE via Aether ──
+        try {
+            AetherProcess.start(this);
+            Builder b = new Builder()
+                    .setSession("FPN Tunnel")
+                    .setMtu(8500)
+                    .addAddress("198.18.0.1", 32)
+                    .addRoute("0.0.0.0", 0)
+                    .addDnsServer("198.18.0.2")
+                    .setConfigureIntent(PendingIntent.getActivity(this, 0,
+                            new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                            PendingIntent.FLAG_IMMUTABLE));
+            java.util.Set<String> disallowed = new java.util.LinkedHashSet<>(
+                    SplitTunnel.userExcluded(this));
+            disallowed.add(SELF);
+            for (String pkg : disallowed) {
+                try { b.addDisallowedApplication(pkg); }
+                catch (PackageManager.NameNotFoundException ignored) {}
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 29) b.setMetered(false);
+            ParcelFileDescriptor fd = b.establish();
+            if (fd == null) {
+                flog("guest: establish() returned null");
+                lastEstablishNull = true;
+                throw new Exception("establish returned null (guest)");
+            }
+            File cfg = new File(getFilesDir(), "tunnel.yml");
+            try (FileOutputStream o = new FileOutputStream(cfg)) {
+                o.write(tunnelConfig(AetherProcess.SOCKS_PORT).getBytes());
+            }
+            boolean started = TProxyService.TProxyStartService(cfg.getAbsolutePath(), fd.getFd());
+            if (!started) {
+                fd.close();
+                throw new Exception("hev didn't start (guest)");
+            }
+            Thread.sleep(300);
+            if (!TProxyService.TProxyIsRunning()) {
+                TProxyService.TProxyStopService();
+                fd.close();
+                throw new Exception("hev stopped at once (guest)");
+            }
+            tun = fd;
+            guestMasque = true;
+            GuestMode.setTransport(this, "masque");
+            flog("guest: MASQUE up (hev -> aether :" + AetherProcess.SOCKS_PORT + ")");
+            setWasConnected(true);
+            publishState(ST_ON);
+            startWatchdog();
+            ErrorReporter.flushAsync(this);
+            return;
+        } catch (Throwable e) {
+            flog("guest: MASQUE failed: " + e + " — falling back to WireGuard");
+            try { TProxyService.TProxyStopService(); } catch (Throwable ignored) {}
+            if (tun != null) {
+                try { tun.close(); } catch (Exception ignored) {}
+                tun = null;
+            }
+            try { AetherProcess.stop(); } catch (Throwable ignored) {}
+            guestMasque = false;
+        }
+        // ── v1: WARP over WireGuard ──
+        try {
+            GuestWg.up(this);
+            GuestMode.setTransport(this, "wireguard");
+            flog("guest: WireGuard up");
+            setWasConnected(true);
+            publishState(ST_ON);
+            startWatchdog();
+            ErrorReporter.flushAsync(this);
+        } catch (Throwable e) {
+            flog("guest: WireGuard failed: " + e);
+            publishState(ST_OFF);
+            stopForeground(true);
+            stopSelf();
+        }
+    }
+
     private synchronized void tunnelOff() {
         persistUsage();
         noteUpdaterOn = false;
         watchdogOn = false;
+        // Guest transports tear down with everything else (mode
+        // exclusivity: a Mozilla connect also clears a live guest
+        // WireGuard profile, and vice versa).
+        try { AetherProcess.stop(); } catch (Throwable ignored) {}
+        try { GuestWg.down(this); } catch (Throwable ignored) {}
+        guestMasque = false;
         if (engine != null) {
             try { engine.stop(); } catch (Exception ignored) {}
             engine = null;
@@ -450,13 +575,59 @@ public class FpnVpnService extends VpnService {
      * full tunnelOn. Gives up after 6 restarts so a hopeless network
      * cannot drain the battery.
      */
+    /**
+     * One guest-mode watchdog pass. Liveness is transport-specific:
+     * MASQUE = our TUN exists and the Aether child is alive; WireGuard
+     * = the GoBackend state is UP. A dead plane is rebuilt through a
+     * full tunnelOn (which re-runs the MASQUE→WireGuard selection);
+     * the same 6-restart budget as the Mozilla watchdog applies.
+     * Returns true when the watchdog thread should exit (a rebuild was
+     * spawned — the fresh tunnelOn starts a fresh watchdog — or the
+     * tunnel was abandoned).
+     */
+    private boolean guestWatchdogTick() {
+        boolean ok = guestMasque
+                ? (tun != null && AetherProcess.isAlive())
+                : GuestWg.isUp();
+        if (ok) { restarts = 0; return false; }
+        if (restarts >= 6) {
+            flog("watchdog: guest giving up after " + restarts + " restarts");
+            watchdogOn = false;
+            setWasConnected(false);
+            publishState(ST_OFF);
+            stopForeground(true);
+            stopSelf();
+            return true;
+        }
+        restarts++;
+        flog("watchdog: guest data plane dead — restart #" + restarts);
+        publishState(ST_CONNECTING);
+        if (!rebuilding) {
+            rebuilding = true;
+            new Thread(() -> {
+                try { Thread.sleep(3000); } catch (InterruptedException ignored) {}
+                tunnelOn();
+                rebuilding = false;
+            }).start();
+            return true;
+        }
+        return false;
+    }
+
     private void startWatchdog() {
         if (watchdogOn) return;
         watchdogOn = true;
         new Thread(() -> {
             while (watchdogOn) {
                 try { Thread.sleep(25000); } catch (InterruptedException e) { return; }
-                if (!watchdogOn || tun == null) continue;
+                if (!watchdogOn) continue;
+                // Guest mode: the data plane is Aether+hev (MASQUE) or
+                // the GoBackend tunnel (WireGuard) — no engine exists.
+                if (GuestMode.isGuest(FpnVpnService.this)) {
+                    if (guestWatchdogTick()) return;
+                    continue;
+                }
+                if (tun == null) continue;
                 persistUsage();
                 boolean tunOk = false;
                 try { tunOk = TProxyService.TProxyIsRunning(); } catch (Exception ignored) {}
@@ -496,13 +667,13 @@ public class FpnVpnService extends VpnService {
         }, "fpn-watchdog").start();
     }
 
-    private static String tunnelConfig() {
+    private static String tunnelConfig(int socksPort) {
         return "tunnel:\n"
                 + "  mtu: 8500\n"
                 + "  ipv4: 198.18.0.1\n"
                 + "socks5:\n"
                 + "  address: 127.0.0.1\n"
-                + "  port: 11080\n"
+                + "  port: " + socksPort + "\n"
                 + "mapdns:\n"
                 + "  address: 198.18.0.2\n"
                 + "  port: 53\n"

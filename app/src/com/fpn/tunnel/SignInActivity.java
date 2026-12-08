@@ -215,6 +215,24 @@ public class SignInActivity extends Activity {
             setContentView(webBox);
         });
 
+        // Guest mode (N19): no account at all — anonymous Cloudflare
+        // WARP. Sets the mode and returns; MainActivity's connect path
+        // branches on it. Mozilla sign-in above stays untouched.
+        TextView guestNote = new TextView(this);
+        guestNote.setText(R.string.guest_note);
+        guestNote.setTextSize(12);
+        guestNote.setTextColor(Ui.FAINT);
+        guestNote.setLineSpacing(0, 1.3f);
+        root.addView(guestNote, lpTop(22, 0));
+
+        Button guestBtn = Ui.ghostButton(this, R.string.btn_guest);
+        root.addView(guestBtn, lpTop(10, 52));
+        guestBtn.setOnClickListener(v -> {
+            GuestMode.setGuest(this);
+            setResult(RESULT_OK);
+            finish();
+        });
+
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundResource(R.drawable.bg_main);
         scroll.setFillViewport(true);
