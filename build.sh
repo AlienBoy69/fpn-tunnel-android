@@ -22,11 +22,21 @@ AJ="$SDK/platforms/${PLATFORM_VERSION:-android-34}/android.jar"
 HEV="${HEV_DIR:-$ROOT/third-part/hev-flat}"
 WG="${WG_DIR:-$ROOT/third-part/wg-flat}"
 AETHER="${AETHER_DIR:-$ROOT/third-part/aether-flat}"
+# Release identity + split packaging (v4.11.1+): ABI=all builds the
+# universal APK; ABI=arm64-v8a / ABI=armeabi-v7a stage only that ABI's
+# native libs (single-ABI APKs stay under the GitHub web UI's 25 MB
+# file cap for the F-Droid repo channel). VC/VN/OUT override the
+# baked version code/name and the output APK file name.
+VC="${VC:-32}"
+VN="${VN:-4.11.0}"
+ABI="${ABI:-all}"
+OUT="${OUT:-FpnTunnel.apk}"
 if [ -d "$TC/jdk" ] && [ -z "${JAVA_HOME:-}" ]; then
   export JAVA_HOME="$TC/jdk"
 fi
 export PATH="$JAVA_HOME/bin:$PATH"
 cd "$ROOT"
+rm -rf build/native
 mkdir -p build/classes build/gen build/out build/native/lib/arm64-v8a build/native/lib/armeabi-v7a
 if [ "$BUILD_ONLY" != "1" ]; then
 mkdir -p keys
@@ -56,30 +66,39 @@ fi
 # hev artifacts (classes.jar + native libs) are built FROM SOURCE by the
 # prepare step (see fdroid recipe: ndk-build of the pinned hev-socks5-tunnel
 # submodule) and placed in $HEV_DIR. No prebuilt AAR, no download.
-for f in "$HEV/classes.jar" "$HEV/jni/arm64-v8a/libhev-socks5-tunnel.so" "$HEV/jni/armeabi-v7a/libhev-socks5-tunnel.so"; do
-  [ -f "$f" ] || { echo "FATAL: $f missing — build hev from source first (HEV_DIR=$HEV)"; exit 1; }
-done
-cp "$HEV/jni/arm64-v8a/libhev-socks5-tunnel.so" build/native/lib/arm64-v8a/
-cp "$HEV/jni/armeabi-v7a/libhev-socks5-tunnel.so" build/native/lib/armeabi-v7a/
+[ -f "$HEV/classes.jar" ] || { echo "FATAL: $HEV/classes.jar missing — build hev from source first (HEV_DIR=$HEV)"; exit 1; }
+if [ "$ABI" = "all" ] || [ "$ABI" = "arm64-v8a" ]; then
+  [ -f "$HEV/jni/arm64-v8a/libhev-socks5-tunnel.so" ] || { echo "FATAL: hev arm64 lib missing (HEV_DIR=$HEV)"; exit 1; }
+  cp "$HEV/jni/arm64-v8a/libhev-socks5-tunnel.so" build/native/lib/arm64-v8a/
+fi
+if [ "$ABI" = "all" ] || [ "$ABI" = "armeabi-v7a" ]; then
+  [ -f "$HEV/jni/armeabi-v7a/libhev-socks5-tunnel.so" ] || { echo "FATAL: hev armv7 lib missing (HEV_DIR=$HEV)"; exit 1; }
+  cp "$HEV/jni/armeabi-v7a/libhev-socks5-tunnel.so" build/native/lib/armeabi-v7a/
+fi
 # Guest-mode artifacts (N19/N19b), staged by prepare-guest.sh with pinned
 # sha256 verification: the WireGuard tunnel library (classes.jar + the
 # three .so per ABI) and the Aether standalone executables, shipped as
 # libaether.so so they land executable in nativeLibraryDir.
-for f in "$WG/classes.jar" \
-         "$WG/jni/arm64-v8a/libwg-go.so" "$WG/jni/arm64-v8a/libwg.so" "$WG/jni/arm64-v8a/libwg-quick.so" \
-         "$WG/jni/armeabi-v7a/libwg-go.so" "$WG/jni/armeabi-v7a/libwg.so" "$WG/jni/armeabi-v7a/libwg-quick.so" \
-         "$AETHER/aether-arm64" "$AETHER/aether-armv7"; do
-  [ -f "$f" ] || { echo "FATAL: $f missing — run prepare-guest.sh first (WG_DIR=$WG AETHER_DIR=$AETHER)"; exit 1; }
-done
-cp "$WG/jni/arm64-v8a/"libwg*.so build/native/lib/arm64-v8a/
-cp "$WG/jni/armeabi-v7a/"libwg*.so build/native/lib/armeabi-v7a/
-cp "$AETHER/aether-arm64" build/native/lib/arm64-v8a/libaether.so
-cp "$AETHER/aether-armv7" build/native/lib/armeabi-v7a/libaether.so
+[ -f "$WG/classes.jar" ] || { echo "FATAL: $WG/classes.jar missing — run prepare-guest.sh first (WG_DIR=$WG AETHER_DIR=$AETHER)"; exit 1; }
+if [ "$ABI" = "all" ] || [ "$ABI" = "arm64-v8a" ]; then
+  for f in "$WG/jni/arm64-v8a/libwg-go.so" "$WG/jni/arm64-v8a/libwg.so" "$WG/jni/arm64-v8a/libwg-quick.so" "$AETHER/aether-arm64"; do
+    [ -f "$f" ] || { echo "FATAL: $f missing — run prepare-guest.sh first (WG_DIR=$WG AETHER_DIR=$AETHER)"; exit 1; }
+  done
+  cp "$WG/jni/arm64-v8a/"libwg*.so build/native/lib/arm64-v8a/
+  cp "$AETHER/aether-arm64" build/native/lib/arm64-v8a/libaether.so
+fi
+if [ "$ABI" = "all" ] || [ "$ABI" = "armeabi-v7a" ]; then
+  for f in "$WG/jni/armeabi-v7a/libwg-go.so" "$WG/jni/armeabi-v7a/libwg.so" "$WG/jni/armeabi-v7a/libwg-quick.so" "$AETHER/aether-armv7"; do
+    [ -f "$f" ] || { echo "FATAL: $f missing — run prepare-guest.sh first (WG_DIR=$WG AETHER_DIR=$AETHER)"; exit 1; }
+  done
+  cp "$WG/jni/armeabi-v7a/"libwg*.so build/native/lib/armeabi-v7a/
+  cp "$AETHER/aether-armv7" build/native/lib/armeabi-v7a/libaether.so
+fi
 # 1) resources + manifest
 "$BT/aapt2" compile --dir app/res -o build/res.zip
 "$BT/aapt2" link -o build/out/app-unsigned.apk -I "$AJ" \
   --manifest app/AndroidManifest.xml -R build/res.zip -A app/assets \
-  --version-code 32 --version-name 4.11.0 \
+  --version-code "$VC" --version-name "$VN" \
   --min-sdk-version 25 --target-sdk-version 34 \
   --java build/gen --auto-add-overlay
 # 2) compile (app + hev/wireguard classes.jar as libs + generated R)
@@ -100,5 +119,5 @@ if [ "$BUILD_ONLY" = "1" ]; then
   exit 0
 fi
 "$BT/apksigner" sign --ks keys/release.keystore --ks-pass "pass:$PW" \
-  --key-pass "pass:$PW" --out build/out/FpnTunnel.apk build/out/app-aligned.apk
-"$BT/apksigner" verify build/out/FpnTunnel.apk && echo "BUILD OK: build/out/FpnTunnel.apk"
+  --key-pass "pass:$PW" --out "build/out/$OUT" build/out/app-aligned.apk
+"$BT/apksigner" verify "build/out/$OUT" && echo "BUILD OK: build/out/$OUT"

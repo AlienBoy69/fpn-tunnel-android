@@ -4,6 +4,20 @@ All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [4.11.1]
+
+### Changed — packaging only (split-ABI)
+- The app now ships as two per-ABI APKs instead of one universal
+  APK: **arm64-v8a is versionCode 34, armeabi-v7a is versionCode
+  33**. The universal 4.11.0 APK (39 MB) exceeded the 25 MB
+  single-file cap of the GitHub web UI used to update this project's
+  own F-Droid repo, so the 4.11.0 F-Droid download could not be
+  published; each split APK stays under the cap.
+- No functional changes: same guest mode, same Mozilla mode, same
+  licence (AGPL-3.0). The GitHub release carries both APKs — pick
+  the one matching your device (almost all modern phones are
+  arm64-v8a); F-Droid clients pick automatically.
+
 ## [4.11.0]
 
 ### Added — guest mode (research N19 + N19b)

@@ -1,0 +1,1 @@
+Packaging only: split-ABI builds (arm64-v8a = versionCode 34, armeabi-v7a = versionCode 33) so each APK stays under the F-Droid repo upload cap. No functional changes — same guest mode and Mozilla mode as 4.11.0.
